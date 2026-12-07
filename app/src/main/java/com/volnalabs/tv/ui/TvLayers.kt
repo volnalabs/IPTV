@@ -101,8 +101,7 @@ class TvLayers(private val a: MainActivity) {
 
         osdBack = u.box {
             visibility = View.GONE
-            background = u.rect(0x7A0F1013, 999, 0x33FFFFFF, 1)
-            addView(u.icon(R.drawable.ic_chevron_left, 28, C.WHITE), u.fr(28, 28, Gravity.CENTER))
+            addView(u.icon(R.drawable.ic_chevron_left, 32, C.WHITE), u.fr(32, 32, Gravity.CENTER))
             contentDescription = "Список каналов"
             setOnClickListener { if (a.arch == null) openGuide() }
         }
@@ -165,7 +164,7 @@ class TvLayers(private val a: MainActivity) {
                 setSpan(ForegroundColorSpan(if (sel) C.INK else C.WHITE), 0, minOf(digits, num.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             } else num
             addView(u.numLabel(no, 28, inkNum, 600).apply { gravity = Gravity.END; minimumWidth = u.p(72) }, u.lin(WRAP, WRAP, r = 20))
-            addView(u.logo(c, 104, 76, 12, C.TILE, inset = 8, withBorder = false), u.lin(104, 76, r = 20))
+            addView(u.logo(c, 108, 80, 14, C.LOGO_TILE, inset = 0, withBorder = true), u.lin(108, 80, r = 20))
             addView(u.col {
                 addView(u.text(name ?: c.name, 30, inkMain, if (sel) 700 else 500))
                 val sub = if (p >= 0) e!!.titles[p] else if (a.epg.byId.isNotEmpty()) "Нет телепрограммы" else c.group
@@ -262,22 +261,22 @@ class TvLayers(private val a: MainActivity) {
         osdMeta.removeAllViews()
         if (res.isNotEmpty()) {
             osdMeta.addView(
-                u.text(res, 20, C.WHITE, 600).apply {
-                    background = u.rect(0x7A0F1013, 999, 0x33FFFFFF, 1)
+                u.text(res, 20, C.T2_FOCUS, 500).apply {
+                    background = u.rect(0xD114161B.toInt(), 999, C.LINE, 1)
                     u.pad(this, 16, 0, 16, 0)
                     gravity = Gravity.CENTER
                 },
-                u.lin(WRAP, 40, r = 10),
+                u.lin(WRAP, 38, r = 12),
             )
         }
         osdMeta.addView(
             u.row(Gravity.CENTER_VERTICAL) {
-                background = u.rect(0x7A0F1013, 999, 0x33FFFFFF, 1)
+                background = u.rect(0xD114161B.toInt(), 999, C.LINE, 1)
                 u.pad(this, 16, 0, 16, 0)
                 addView(View(a).apply { background = u.rect(C.WHITE, 4) }, u.lin(8, 8, r = 8))
                 addView(u.text("Эфир", 20, C.WHITE, 600))
             },
-            u.lin(WRAP, 40),
+            u.lin(WRAP, 38),
         )
         osdMeta.visibility = View.VISIBLE
     }
@@ -421,7 +420,7 @@ class TvLayers(private val a: MainActivity) {
             o.nextSep.visibility = View.GONE
             o.nextText.visibility = View.GONE
             o.progEmpty.visibility = View.VISIBLE
-            val em = if (a.epgLoading) "Телепрограмма загружается…" else "Для этого канала нет телепрограммы"
+            val em = if (a.epgLoading) "Телепрограмма загружается…" else "Нет телепрограммы"
             if (o.progEmpty.text.toString() != em) o.progEmpty.text = em
         }
     }
@@ -512,7 +511,7 @@ class TvLayers(private val a: MainActivity) {
         stateLayer.removeAllViews()
         if (name == null || ch == null) { stateLayer.visibility = View.GONE; return }
         stateLayer.visibility = View.VISIBLE
-        stateLayer.setBackgroundColor(if (name == "buffer" || name == "noimage") 0 else 0xFF000000.toInt())
+        stateLayer.setBackgroundColor(if (name == "buffer" || name == "noimage") 0 else 0xC7000000.toInt())
 
         fun chRowSmall() = u.row(Gravity.CENTER_VERTICAL) {
             addView(u.logo(ch, 84, 62, 12, C.TILE, inset = 8, withBorder = false), u.lin(84, 62, r = 18))
@@ -524,15 +523,13 @@ class TvLayers(private val a: MainActivity) {
             stateLayer.addView(
                 u.col(Gravity.CENTER_HORIZONTAL) {
                     background = u.rect(C.S1, 20, C.CTL_SEP, 1)
-                    u.pad(this, 40, 30, 40, 30)
+                    u.pad(this, 44, 34, 44, 34)
+                    if (name == "loading") addView(chRowSmall(), u.lin(b = 20))
                     addView(PillLoaderView(a), u.lin(220, 4))
                     addView(u.text(if (name == "loading") "Подключаемся к каналу…" else "Подгружаем поток…", 24, C.T2, 500), u.lin(t = 18))
                 },
                 u.fr(WRAP, WRAP, Gravity.CENTER),
             )
-            if (name == "loading" && !osdShown()) {
-                stateLayer.addView(chRowSmall(), u.fr(WRAP, WRAP, Gravity.BOTTOM, l = 96, b = 48))
-            }
             return
         }
 
@@ -751,7 +748,7 @@ class TvLayers(private val a: MainActivity) {
                 val w = if (b.wide) WRAP else 56
                 rightGroup.addView(v, u.lin(w, 56, l = if (rightGroup.childCount > 0) 12 else 0))
             } else {
-                val sz = if (b.big) 72 else 56
+                val sz = if (b.big) 68 else 56
                 centerGroup.addView(v, u.lin(sz, sz, l = 8, r = 8))
             }
         }
@@ -1081,8 +1078,8 @@ class TvLayers(private val a: MainActivity) {
             u.row(Gravity.CENTER_VERTICAL) {
                 addView(headLeft, u.lin(456, 60))
                 addView(View(a), u.lin(0, 1, 1f))
-                addView(gClock, u.lin(WRAP, WRAP, r = 20))
-                addView(gSet, u.lin(56, 56))
+                addView(gSet, u.lin(56, 56, r = 28))
+                addView(gClock, u.lin(WRAP, WRAP))
             },
             u.fr(MATCH, 60, l = 96, t = 54, r = 96),
         )
@@ -1220,7 +1217,7 @@ class TvLayers(private val a: MainActivity) {
         gSet.addView(setIcon, u.fr(28, 28, Gravity.CENTER))
 
         val titleIcon = u.icon(R.drawable.ic_list, 32, C.T_CAT)
-        val titleText = u.text("IPTV", 38, C.T1, 700).apply { maxWidth = u.p(280) }
+        val titleText = u.text("IPTV", 40, C.T1, 600).apply { maxWidth = u.p(300) }
         val titleChev = u.icon(R.drawable.ic_chevron_down, 28, C.T_CAT)
         val titleNew = u.newTag()
         gTitle.removeAllViews()
@@ -1230,9 +1227,9 @@ class TvLayers(private val a: MainActivity) {
         gTitle.addView(titleChev, u.lin(28, 28, l = 10))
         gTitle.addView(titleNew, u.lin(l = 12))
 
-        val clkTime = u.text("", 44, C.WHITE, 600)
-        val clkDate = u.text("", 20, C.T_CAT)
-        val clkDay = u.text("", 20, C.T2)
+        val clkTime = u.text("", 46, C.WHITE, 600)
+        val clkDate = u.text("", 22, C.T_CAT)
+        val clkDay = u.text("", 22, C.T_CAT)
         gClock.removeAllViews()
         gClock.addView(clkTime, u.lin(r = 14))
         gClock.addView(u.col { addView(clkDate); addView(clkDay) })
@@ -1968,8 +1965,8 @@ class TvLayers(private val a: MainActivity) {
                 return
             }
             Key.DOWN -> if (a.gi < last) a.gi++ else return
-            Key.CH_UP -> a.gi = (a.gi - 5).coerceAtLeast(0)
-            Key.CH_DOWN -> a.gi = (a.gi + 5).coerceAtMost(last)
+            Key.CH_UP -> a.gi = (a.gi - 8).coerceAtLeast(0)
+            Key.CH_DOWN -> a.gi = (a.gi + 8).coerceAtMost(last)
             Key.OK, Key.RIGHT -> {
                 val m = a.menu[a.gi]
                 a.selectMenu(m.id)

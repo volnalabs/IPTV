@@ -156,12 +156,12 @@ class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         color = C.WHITE
         textAlign = Paint.Align.CENTER
         typeface = boldFont
-        letterSpacing = 0.24f
+        letterSpacing = 0.16f
     }
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF22252E.toInt() }
     private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.WHITE }
     private val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = C.T3
+        color = C.T2
         textAlign = Paint.Align.CENTER
         typeface = regularFont
     }
@@ -217,7 +217,7 @@ class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         canvas.drawPath(playPath, playFill)
 
         // Слово IPTV
-        titlePaint.textSize = 40f * s
+        titlePaint.textSize = 36f * s
         titlePaint.alpha = alpha
         val wordY = cy + half + 54f * s
         canvas.drawText("IPTV", cx + titlePaint.textSize * 0.12f, wordY, titlePaint)

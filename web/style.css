@@ -212,6 +212,7 @@ body.ctl #vol { top: 120px; }
 #ctl .cno { font-weight: 700; color: #FFFFFF; white-space: nowrap; overflow: visible; text-overflow: clip; -webkit-flex: none; flex: none; margin-right: 10px; }
 #ctl .cnm { overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-right: 12px; }
 #ctl .cbadge { display: inline-block; padding: 1px 10px; border-radius: 999px; background: #262830; border: 1px solid #3A3F4B; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600; -webkit-flex: none; flex: none; }
+#ctl .cwhen { margin-left: 12px; font-size: 20px; color: #6B7280; -webkit-flex: none; flex: none; }
 #ctl .ctime { font-size: 24px; line-height: 30px; font-weight: 600; color: #FFFFFF; white-space: nowrap; -webkit-flex: none; flex: none; }
 #ctl .ctime span { color: #9BA1AE; font-weight: 400; }
 #ctl .sb-wrap { position: relative; padding: 34px 0 8px; }
@@ -226,11 +227,11 @@ body.ctl #vol { top: 120px; }
   -webkit-transform: translateX(-50%); transform: translateX(-50%); }
 #ctl .br { position: relative; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; height: 64px; margin-top: 10px; }
 #ctl .bright { position: absolute; right: 0; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-#ctl .cb { width: 52px; height: 52px; margin: 0 8px; border-radius: 999px; background: #1C2028; border: 1px solid #2E3440; color: #F5F6F8; }
-#ctl .cb .ic { width: 24px; height: 24px; }
-#ctl .cb.big { width: 64px; height: 64px; }
-#ctl .cb.big .ic { width: 30px; height: 30px; }
-#ctl .cb.live { width: auto; height: 52px; margin: 0 10px 0 0; padding: 0 22px 0 18px; font-size: 22px; font-weight: 600; }
+#ctl .cb { width: 56px; height: 56px; margin: 0 8px; border-radius: 999px; background: #1C2028; border: 1px solid #2E3440; color: #F5F6F8; }
+#ctl .cb .ic { width: 28px; height: 28px; }
+#ctl .cb.big { width: 68px; height: 68px; }
+#ctl .cb.big .ic { width: 34px; height: 34px; }
+#ctl .cb.live { width: auto; height: 56px; margin: 0 10px 0 0; padding: 0 22px 0 18px; font-size: 22px; font-weight: 600; }
 #ctl .cb.live .ic { margin-right: 10px; width: 22px; height: 22px; }
 #ctl .cb.stbtn { margin: 0; }
 #ctl .cb.off { background: #161920; border-color: #242832; color: #4B505C; }
@@ -283,12 +284,12 @@ body.mouse .cb { cursor: pointer; }
 #gheadLeft { width: 456px; margin-right: 20px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex: none; flex: none; }
 #gtitle { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; height: 60px; padding: 0 18px 0 14px; border-radius: 14px; border: 2px solid transparent; min-width: 0; -webkit-flex: 0 1 auto; flex: 0 1 auto; }
 #gtitle .ic { width: 32px; height: 32px; color: #C2C8D1; }
-#gtitle .t { margin-left: 14px; font-size: 42px; line-height: 48px; font-weight: 400; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #F5F6F8; }
+#gtitle .t { margin-left: 14px; font-size: 40px; line-height: 46px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #F5F6F8; }
 #gtitle .chev { margin-left: 10px; width: 26px; height: 26px; color: #C2C8D1; }
 #gtitle.sel { background: #FFFFFF; border-color: #FFFFFF; color: #0B0C0E; }
 #gtitle.sel .t, #gtitle.sel .ic, #gtitle.sel .chev { color: #0B0C0E; }
 body.mouse #gtitle.many { cursor: pointer; }
-#gsearch { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 56px; height: 56px; margin-left: auto; border-radius: 999px; background: transparent; border: 2px solid transparent; color: #D1D5DB; -webkit-flex: none; flex: none; }
+#gsearch { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; width: 56px; height: 56px; margin-left: auto; border-radius: 999px; background: #1B1D22; border: 1px solid #2E323C; color: #D1D5DB; -webkit-flex: none; flex: none; }
 #gsearch .ic { width: 30px; height: 30px; }
 #gsearch.sel { background: #FFFFFF; border-color: #FFFFFF; color: #0B0C0E; }
 body.mouse #gsearch { cursor: pointer; }

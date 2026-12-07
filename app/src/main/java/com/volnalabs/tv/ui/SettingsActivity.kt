@@ -38,7 +38,7 @@ class SettingsActivity : BaseActivity() {
     private companion object {
         const val PANE_L = 584
         const val QR_W = 420
-        val QR_VIEWS = setOf("playlists", "plview", "pladd", "plugins", "plugadd")
+        val QR_VIEWS = setOf("plview", "pladd", "plugadd")
     }
 
     /** Элемент панели. r — ряд: ▲▼ ходят по рядам, ◀▶ — внутри ряда кнопок. */
@@ -141,7 +141,7 @@ class SettingsActivity : BaseActivity() {
 
     private fun build() {
         val u = ui
-        title = u.text("Настройки", 44, C.T1, 600)
+        title = u.text("Настройки", 42, C.WHITE, 600)
         headDate = u.text("", 28, C.T2)
         catsBox = u.col()
         pane = u.col()
@@ -222,10 +222,11 @@ class SettingsActivity : BaseActivity() {
                 Repo.playlists.value.forEach { p ->
                     val (st, color, icon) = plStatus(p)
                     val bad = color == C.ERROR
+                    val countPart = if (!bad && p.count > 0) chCount(p.count) else ""
+                    val valText = listOf(st, countPart).filter { it.isNotEmpty() }.joinToString(" · ")
                     out += Item("row", out.size, R.drawable.ic_list, p.name,
-                        if (bad) p.errorMessage + " · " + whenText(p.errorTime, now)
-                        else listOf(if (p.count > 0) chCount(p.count) else "", midCut(p.url, 30)).filter { it.isNotEmpty() }.joinToString(" · "),
-                        value = st,
+                        if (bad) p.errorMessage + " · " + whenText(p.errorTime, now) else midCut(p.url, 46),
+                        value = valText,
                         valueColor = color, valueIcon = icon, chev = true, hold = { playlistMenu(p) }, action = { openPlaylistDetail(p) })
                 }
                 out += Item("row", out.size, R.drawable.ic_plus, "Добавить плейлист", "С телефона по QR-коду (плейлист или EPG)", chev = true, action = { detailPlId = null; openView("pladd") })
@@ -456,7 +457,7 @@ class SettingsActivity : BaseActivity() {
             else -> "Добавить плейлист или EPG"
         }
         qrCard.addView(u.col(Gravity.CENTER_HORIZONTAL) {
-            background = u.rect(C.S1, 24, C.LINE, 2)
+            background = u.rect(0xFF14161B.toInt(), 22, 0xFF262A33.toInt(), 1)
             u.pad(this, 28, 28, 28, 28)
             addView(ImageView(context).apply {
                 background = u.rect(C.QR_BG, 20)
@@ -562,7 +563,7 @@ class SettingsActivity : BaseActivity() {
         val main = if (it.off) C.TD else if (sel) C.INK else C.T1
         val second = if (sel) C.INK_MUTED else C.T2
         return u.row {
-            background = if (sel) u.rect(C.WHITE, 18, C.WHITE, 2) else u.rect(C.S2, 18, C.LINE, 1)
+            background = if (sel) u.rect(C.WHITE, 18, C.WHITE, 2) else u.rect(0xFF14161B.toInt(), 18, 0xFF262A33.toInt(), 2)
             minimumHeight = u.p(96)
             u.pad(this, 24, 18, 28, 18)
             if (sel) tag = "sel"

@@ -2758,7 +2758,7 @@
     var h = '', z = S.zone, ch = S.list[S.ci];
     if (z === 'channels') {
       h = (ch ? hint('ok', 'Смотреть', 'ok') + hint('hold', favWord(ch), 'ctx') : '') + (ch && S.prog.length ? hint('r', 'Программа', 'right') : '') +
-        hint('l', 'Меню', 'left') + hint('0–9', 'Номер') + (S.ci === 0 ? hint('u', 'Настройки') : '') + hint('back', 'Закрыть', 'back');
+        hint('l', 'Категории', 'left') + hint('0–9', 'Номер') + (S.ci === 0 ? hint('u', 'Настройки') : '') + hint('back', 'Закрыть', 'back');
     } else if (z === 'groups') {
       h = hint('ud', 'Раздел') + hint('ok', 'Открыть', 'ok') + hint('u', S.playlists.length > 1 ? 'сверху Плейлист и поиск' : 'сверху Поиск и настройки') + hint('back', 'Закрыть', 'back');
     } else if (z === 'epg') {
@@ -2766,7 +2766,7 @@
     } else if (z === 'date') {
       h = hint('lr', 'День') + hint('d', 'К передачам', 'down') + hint('u', 'Настройки') + hint('back', 'К передачам', 'back');
     } else if (z === 'head') {
-      var hBack = S.headFrom === 'channels' ? 'К каналам' : S.headFrom === 'date' ? 'К передачам' : 'К меню';
+      var hBack = S.headFrom === 'channels' ? 'К каналам' : S.headFrom === 'date' ? 'К передачам' : 'К категориям';
       h = hint('ok', S.hi === 0 ? 'Сменить плейлист' : S.hi === 1 ? 'Поиск' : 'Настройки', 'ok') + hint('lr', 'Выбор') + hint('d', hBack, 'down') + hint('back', hBack, 'back');
     } else if (z === 'ctx' || z === 'plm') {
       h = hint('ud', 'Выбор') + hint('ok', 'Выбрать', 'ok') + hint('back', 'Закрыть', 'back');
@@ -3937,7 +3937,7 @@
       html = '<div class="sbox' + (name === 'buffer' ? ' compact' : '') + '">' +
         (name === 'loading' ? row : '') +
         '<div class="sbar"><i></i></div>' +
-        '<div class="scap">' + (name === 'loading' ? 'Подключаемся к потоку…' : 'Подгружаем поток…') + '</div></div>';
+        '<div class="scap">' + (name === 'loading' ? 'Подключаемся к каналу…' : 'Подгружаем поток…') + '</div></div>';
     } else {
       var title, text, icon = 'alert', buttons;
       if (name === 'error') {
@@ -4112,7 +4112,7 @@
     var layout = '<div class="ctop">' +
       '<div class="cinfo">' +
       '<div class="pn">' + esc(a.t) + '</div>' +
-      '<div class="psub"><span class="cno">' + numText(ch.number) + '</span><span class="cnm">' + esc(ch.name) + '</span><span class="cbadge">Запись</span></div>' +
+      '<div class="psub"><span class="cno">' + numText(ch.number) + '</span><span class="cnm">' + esc(ch.name) + '</span><span class="cbadge">Запись</span><span class="cwhen">' + esc(whenText(a.s, Date.now())) + '</span></div>' +
       '</div>' +
       '<div class="ctime"></div>' +
       '</div>' +

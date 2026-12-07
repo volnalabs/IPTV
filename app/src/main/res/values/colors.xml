@@ -49,7 +49,7 @@
     <color name="scrim_guide">#FF0F1013</color>
     <color name="scrim_mini">#EB0F1013</color>
     <color name="accent_ring">#59FFFFFF</color>
-    <color name="osd_track">#3DFFFFFF</color>
+    <color name="osd_track">#4DFFFFFF</color>
     <color name="osd_tile">#FF1B1D22</color>
     <color name="ctl_btn">#FF1C2028</color>
     <color name="ctl_sep">#FF2A2E37</color>
