@@ -84,7 +84,7 @@ class ParsersTest {
         val text = """
             #EXTM3U url-tvg="http://a.example/1.xml, http://b.example/2.xml.gz" tvg-shift="+2"
             #EXTINF:-1 tvg-id=ch1 group-title='Новости' catchup=shift catchup-days=4,Канал A=B, HD
-            #EXTHTTP:{"User-Agent":"HttpUA/2","Referer":"http://h.example/","X-Token":"abc"}
+            #EXTHTTP:{"User-Agent":"HttpUA\/2","Referer":"http://h.example/","X-Token":"abc","Cookie":"a=1, b=\"2\"","X-Empty":null}
             http://cdn.example/1.m3u8
             #EXTINF:-1 tvg-id="ch2" tvg-shift="-1.5",Сдвиг дробный
             #KODIPROP:inputstream.adaptive.stream_headers=User-Agent=KodiUA%2F3&X-Kodi=val
@@ -106,6 +106,8 @@ class ParsersTest {
         assertEquals("HttpUA/2", c1.userAgent)
         assertEquals("http://h.example/", c1.referrer)
         assertEquals("abc", c1.headers["X-Token"])
+        assertEquals("a=1, b=\"2\"", c1.headers["Cookie"])
+        assertNull(c1.headers["X-Empty"])
 
         val c2 = p.channels[1]
         assertEquals(-5_400_000L, c2.epgShiftMs)

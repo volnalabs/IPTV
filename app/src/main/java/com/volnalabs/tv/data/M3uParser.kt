@@ -1,6 +1,5 @@
 package com.volnalabs.tv.data
 
-import org.json.JSONObject
 import java.net.URLDecoder
 import kotlin.math.roundToLong
 
@@ -100,14 +99,7 @@ object M3uParser {
 
                 line.startsWith("#EXTHTTP:", ignoreCase = true) -> {
                     val json = line.substringAfter(':').trim()
-                    runCatching {
-                        val obj = JSONObject(json)
-                        val keys = obj.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            applyHeader(k, obj.optString(k))
-                        }
-                    }
+                    parseExtHttpJson(json) { k, v -> applyHeader(k, v) }
                 }
 
                 line.startsWith("#KODIPROP:", ignoreCase = true) -> {
@@ -175,6 +167,91 @@ object M3uParser {
 
     private fun decodeHeaderPart(s: String): String =
         runCatching { URLDecoder.decode(s.trim(), "UTF-8") }.getOrDefault(s.trim())
+
+    /**
+     * Разбор плоского JSON-объекта из `#EXTHTTP:{...}` на чистом Kotlin (без org.json.JSONObject,
+     * который в локальных JVM unit-тестах Android является заглушкой).
+     */
+    private fun parseExtHttpJson(raw: String, onEntry: (String, String) -> Unit) {
+        val n = raw.length
+        var i = 0
+        fun skipWs() { while (i < n && raw[i].isWhitespace()) i++ }
+        fun readString(): String? {
+            if (i >= n || raw[i] != '"') return null
+            i++
+            val sb = StringBuilder()
+            while (i < n) {
+                val c = raw[i++]
+                when (c) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (i >= n) return null
+                        when (val esc = raw[i++]) {
+                            '"', '\\', '/' -> sb.append(esc)
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (i + 4 > n) return null
+                                val code = raw.substring(i, i + 4).toIntOrNull(16) ?: return null
+                                sb.append(code.toChar())
+                                i += 4
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(c)
+                }
+            }
+            return null
+        }
+        fun skipNested(open: Char, close: Char) {
+            var depth = 0
+            while (i < n) {
+                when (raw[i]) {
+                    '"' -> if (readString() == null) return
+                    open -> { depth++; i++ }
+                    close -> { depth--; i++; if (depth <= 0) return }
+                    else -> i++
+                }
+            }
+        }
+        fun readPrimitive(): String? {
+            val start = i
+            while (i < n && raw[i] != ',' && raw[i] != '}' && !raw[i].isWhitespace()) i++
+            val token = raw.substring(start, i)
+            return if (token.isEmpty() || token == "null") null else token
+        }
+
+        skipWs()
+        if (i >= n || raw[i] != '{') return
+        i++
+        while (i < n) {
+            skipWs()
+            if (i >= n || raw[i] == '}') return
+            val key = readString() ?: return
+            skipWs()
+            if (i >= n || raw[i] != ':') return
+            i++
+            skipWs()
+            if (i >= n) return
+            when (raw[i]) {
+                '"' -> {
+                    val value = readString() ?: return
+                    onEntry(key, value)
+                }
+                '{' -> skipNested('{', '}')
+                '[' -> skipNested('[', ']')
+                else -> readPrimitive()?.let { onEntry(key, it) }
+            }
+            skipWs()
+            if (i < n && raw[i] == ',') { i++; continue }
+            if (i < n && raw[i] == '}') return
+            return
+        }
+    }
 
     /** «+3», «-2», «1.5», «+02:30» -> сдвиг в миллисекундах. */
     internal fun parseShiftMs(raw: String): Long? {
