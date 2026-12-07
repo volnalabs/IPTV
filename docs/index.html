@@ -1,925 +1,638 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#090A0C">
-<meta name="description" content="IPTV — минималистичный плеер для Samsung TV (Tizen), LG TV (webOS) и Android TV. Настройка по QR-коду, быстрый EPG без лагов и архив передач.">
-<title>IPTV — Плеер для Samsung TV, LG TV и Android TV</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; background: #090A0C; color: #F5F6F8; }
-  body {
-    min-height: 100vh;
-    background: #090A0C;
-    color: #F5F6F8;
-    font-family: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-size: 16px;
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: inherit; text-decoration: none; }
-  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IPTV — плеер для Samsung TV, LG TV и Android TV</title>
+  <meta name="description" content="Быстрый IPTV-плеер для Samsung TV (Tizen), LG TV (webOS) и Android TV с настройкой по QR-коду, кэшем EPG и архивами.">
+  <meta name="theme-color" content="#090A0C">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #090A0C;
+      --surface-1: #121418;
+      --surface-2: #1A1D23;
+      --surface-3: #232730;
+      --border: #242830;
+      --border-strong: #353B47;
+      --text: #F5F6F8;
+      --text-2: #9DA4B0;
+      --text-3: #6B7280;
+      --accent: #F5F6F8;
+      --accent-ink: #090A0C;
+    }
 
-  .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  /* Header */
-  .nav {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: #090A0C;
-    border-bottom: 1px solid #1E2129;
-  }
-  .nav-inner {
-    height: 70px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 700;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-    color: #FFFFFF;
-  }
-  .mark {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    background: #1A1D23;
-    border: 1px solid #2E323C;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-  }
-  .mark svg { width: 20px; height: 20px; fill: none; stroke: #FFFFFF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .nav-links { display: flex; align-items: center; gap: 24px; color: #9BA1AE; font-size: 14px; font-weight: 500; }
-  .nav-links a:hover { color: #FFFFFF; }
-  .nav-cta {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 38px;
-    padding: 0 16px;
-    border-radius: 10px;
-    background: #F5F6F8;
-    color: #090A0C;
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .nav-cta:hover { background: #FFFFFF; }
+    html {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
 
-  /* Hero */
-  .hero { padding: 72px 0 64px; border-bottom: 1px solid #1A1D24; }
-  .hero-top { max-width: 760px; }
-  .eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: #14161B;
-    border: 1px solid #262A33;
-    font-size: 13px;
-    font-weight: 500;
-    color: #D1D5DB;
-    margin-bottom: 22px;
-  }
-  .eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; }
-  .hero h1 {
-    font-size: clamp(36px, 5.4vw, 58px);
-    line-height: 1.08;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    color: #FFFFFF;
-    margin-bottom: 20px;
-  }
-  .hero-lead {
-    font-size: clamp(16px, 2vw, 19px);
-    line-height: 1.6;
-    color: #9BA1AE;
-    max-width: 640px;
-    margin-bottom: 32px;
-  }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    height: 50px;
-    padding: 0 24px;
-    border-radius: 12px;
-    background: #F5F6F8;
-    color: #090A0C;
-    font-size: 15px;
-    font-weight: 700;
-  }
-  .btn-primary:hover { background: #FFFFFF; }
-  .btn-secondary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    height: 50px;
-    padding: 0 22px;
-    border-radius: 12px;
-    background: #14161B;
-    border: 1px solid #2E323C;
-    color: #F5F6F8;
-    font-size: 15px;
-    font-weight: 600;
-  }
-  .btn-secondary:hover { background: #1B1D22; border-color: #4B505C; }
-  .btn-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+    }
 
-  /* Interactive TV Preview */
-  .stage-wrap { margin-top: 48px; }
-  .stage-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 14px;
-  }
-  .seg {
-    display: inline-flex;
-    padding: 4px;
-    border-radius: 12px;
-    background: #14161B;
-    border: 1px solid #262A33;
-    gap: 4px;
-  }
-  .seg button {
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #9BA1AE;
-  }
-  .seg button.act { background: #F5F6F8; color: #090A0C; }
-  .stage-note { font-size: 13px; color: #6B7280; }
+    a { color: inherit; text-decoration: none; }
 
-  .tv-bezel {
-    border-radius: 22px;
-    background: #0F1013;
-    border: 1px solid #262A33;
-    overflow: hidden;
-    aspect-ratio: 16 / 9;
-    position: relative;
-  }
-  .tv-screen { position: absolute; inset: 0; display: none; }
-  .tv-screen.on { display: flex; flex-direction: column; }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
 
-  /* Mock 1: 3-column Guide */
-  .m-guide { background: #0F1013; padding: 22px 28px 18px; gap: 16px; }
-  .m-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .m-hleft { display: flex; align-items: center; gap: 10px; width: 28%; }
-  .m-pl { font-weight: 700; font-size: 17px; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .m-ico {
-    width: 30px; height: 30px; border-radius: 50%;
-    background: #1B1D22; border: 1px solid #2E323C;
-    display: inline-flex; align-items: center; justify-content: center; flex: none;
-  }
-  .m-ico svg { width: 14px; height: 14px; stroke: #F5F6F8; fill: none; stroke-width: 2; }
-  .m-hright { display: flex; align-items: center; gap: 12px; }
-  .m-clk { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: #FFFFFF; }
-  .m-cols { flex: 1; display: grid; grid-template-columns: 28% 30% 1fr; gap: 22px; min-height: 0; }
-  .m-menu { display: flex; flex-direction: column; gap: 5px; }
-  .m-mrow {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 12px; border-radius: 9px; font-size: 13px; color: #9BA1AE;
-  }
-  .m-mrow.act { background: #2A2D35; color: #FFFFFF; font-weight: 600; }
-  .m-mrow span:last-child { font-size: 11px; color: #6B7280; font-variant-numeric: tabular-nums; }
-  .m-mrow.act span:last-child { color: #D1D5DB; }
-  .m-sep { height: 1px; background: #262830; margin: 4px 8px; }
-  .m-tiles { display: flex; flex-direction: column; justify-content: center; gap: 14px; }
-  .m-trow { display: flex; align-items: center; gap: 12px; }
-  .m-tnum { width: 34px; text-align: right; font-size: 16px; font-weight: 600; color: #6B7280; font-variant-numeric: tabular-nums; }
-  .m-trow.sel .m-tnum { color: #FFFFFF; }
-  .m-tring { flex: 1; padding: 4px; border-radius: 14px; border: 2px solid transparent; }
-  .m-trow.sel .m-tring { border-color: #FFFFFF; }
-  .m-tcard {
-    height: 74px; border-radius: 10px; background: #32353D;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 18px; color: #FFFFFF; letter-spacing: -0.02em;
-  }
-  .m-tcard small { font-size: 10px; font-weight: 500; color: #D1D5DB; margin-top: 2px; }
-  .m-det { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; }
-  .m-badges { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-  .m-sq {
-    height: 20px; min-width: 20px; padding: 0 6px; border-radius: 5px;
-    background: #32353D; color: #FFFFFF; font-size: 11px; font-weight: 700;
-    display: inline-flex; align-items: center; justify-content: center;
-  }
-  .m-dsub { font-size: 12px; color: #9BA1AE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .m-dname { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; color: #FFFFFF; line-height: 1.1; margin-bottom: 14px; }
-  .m-progs { display: flex; flex-direction: column; gap: 6px; }
-  .m-pr { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px; border-radius: 9px; font-size: 12px; color: #9BA1AE; }
-  .m-pr.now { background: #1B1D22; color: #FFFFFF; font-weight: 600; }
-  .m-pr b { font-variant-numeric: tabular-nums; font-weight: 500; color: #6B7280; flex: none; }
-  .m-pr.now b { color: #FFFFFF; }
-  .m-pbar { height: 2px; border-radius: 2px; background: #2E323C; margin-top: 6px; overflow: hidden; }
-  .m-pbar i { display: block; width: 62%; height: 100%; background: #FFFFFF; }
+    /* Header */
+    header {
+      border-bottom: 1px solid var(--border);
+    }
 
-  /* Mock 2: Open Live OSD */
-  .m-osd {
-    background: linear-gradient(160deg, #171A21 0%, #0D0F14 55%, #07080B 100%);
-    justify-content: space-between;
-    padding: 20px 28px 22px;
-  }
-  .m-osd-top { display: flex; align-items: center; justify-content: space-between; }
-  .m-osd-pills { display: flex; align-items: center; gap: 8px; }
-  .m-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    height: 28px; padding: 0 11px; border-radius: 999px;
-    background: rgba(15, 16, 19, 0.72); border: 1px solid rgba(255, 255, 255, 0.2);
-    font-size: 12px; font-weight: 600; color: #FFFFFF;
-  }
-  .m-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: #FFFFFF; }
-  .m-osd-video-hint {
-    text-align: center;
-    color: #4B505C;
-    font-size: 13px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .m-osd-bot {
-    display: flex; align-items: flex-end; gap: 18px;
-    padding-top: 24px;
-    background: linear-gradient(to top, rgba(0,0,0,0.85), rgba(0,0,0,0));
-    margin: 0 -28px -22px;
-    padding: 28px 28px 22px;
-  }
-  .m-osd-logo {
-    width: 62px; height: 46px; border-radius: 9px; background: #32353D;
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 16px; color: #FFFFFF; flex: none;
-  }
-  .m-osd-num {
-    display: flex; flex-direction: column; align-items: center; line-height: 1;
-    color: #FFFFFF; font-weight: 700; font-size: 24px; font-variant-numeric: tabular-nums; flex: none;
-  }
-  .m-osd-num span { font-size: 10px; color: #9BA1AE; margin: 2px 0; }
-  .m-osd-info { flex: 1; min-width: 0; }
-  .m-osd-cat { font-size: 11px; color: #9BA1AE; }
-  .m-osd-ch { font-size: 26px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.02em; line-height: 1.15; }
-  .m-osd-line {
-    display: flex; align-items: center; gap: 10px; margin-top: 6px;
-    font-size: 12px; color: #D1D5DB; white-space: nowrap; overflow: hidden;
-  }
-  .m-osd-bar { width: 88px; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.24); flex: none; overflow: hidden; }
-  .m-osd-bar i { display: block; width: 48%; height: 100%; background: #FFFFFF; }
-  .m-osd-next { color: #9BA1AE; overflow: hidden; text-overflow: ellipsis; }
+    .nav {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
 
-  /* Mock 3: Archive Dock */
-  .m-arch {
-    background: linear-gradient(160deg, #14171E 0%, #090A0D 100%);
-    justify-content: space-between;
-    padding: 20px 28px 22px;
-  }
-  .m-dock {
-    background: #121418;
-    border: 1px solid #2A2E37;
-    border-radius: 16px;
-    padding: 16px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .m-dhead { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-  .m-dtitle { font-size: 17px; font-weight: 700; color: #FFFFFF; }
-  .m-dmeta { font-size: 12px; color: #9BA1AE; margin-top: 2px; display: flex; align-items: center; gap: 8px; }
-  .m-dtime { font-size: 13px; color: #9BA1AE; font-variant-numeric: tabular-nums; flex: none; }
-  .m-timeline { position: relative; padding-top: 26px; }
-  .m-bub {
-    position: absolute; top: 0; left: 38%; transform: translateX(-50%);
-    padding: 2px 9px; border-radius: 999px; background: #FFFFFF; color: #0B0C0E;
-    font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
-  }
-  .m-track { height: 6px; border-radius: 999px; background: #2B303A; position: relative; }
-  .m-fill { width: 38%; height: 100%; border-radius: 999px; background: #FFFFFF; position: relative; }
-  .m-thumb {
-    position: absolute; right: -6px; top: 50%; transform: translateY(-50%);
-    width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; border: 2px solid #0B0C0E;
-  }
-  .m-ctrls { display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; }
-  .m-cbtn {
-    width: 34px; height: 34px; border-radius: 50%;
-    background: #1C2028; border: 1px solid #2E323C;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 11px; font-weight: 600; color: #F5F6F8;
-  }
-  .m-cbtn.big { width: 42px; height: 42px; background: #FFFFFF; border-color: #FFFFFF; color: #0B0C0E; font-weight: 700; }
-  .m-livebtn {
-    position: absolute; right: 0;
-    height: 32px; padding: 0 12px; border-radius: 999px;
-    background: #1C2028; border: 1px solid #2E323C;
-    font-size: 12px; font-weight: 600; color: #F5F6F8;
-    display: inline-flex; align-items: center;
-  }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
 
-  /* Sections */
-  section { padding: 72px 0; border-bottom: 1px solid #1A1D24; }
-  .sec-head { max-width: 620px; margin-bottom: 40px; }
-  .sec-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #6B7280; margin-bottom: 10px; }
-  .sec-head h2 { font-size: clamp(26px, 3.6vw, 36px); line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; color: #FFFFFF; margin-bottom: 12px; }
-  .sec-head p { color: #9BA1AE; font-size: 16px; }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+    }
 
-  /* Bento features */
-  .bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .card {
-    background: #14161B;
-    border: 1px solid #262A33;
-    border-radius: 18px;
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .card-ico {
-    width: 42px; height: 42px; border-radius: 12px;
-    background: #1B1D22; border: 1px solid #2E323C;
-    display: inline-flex; align-items: center; justify-content: center;
-  }
-  .card-ico svg { width: 20px; height: 20px; fill: none; stroke: #FFFFFF; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .card h3 { font-size: 17px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.015em; }
-  .card p { font-size: 14px; line-height: 1.6; color: #9BA1AE; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
 
-  /* Install tabs */
-  .ptabs {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 5px;
-    border-radius: 14px;
-    background: #14161B;
-    border: 1px solid #262A33;
-    margin-bottom: 24px;
-  }
-  .ptab {
-    height: 42px;
-    padding: 0 18px;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 600;
-    color: #9BA1AE;
-  }
-  .ptab.act { background: #F5F6F8; color: #090A0C; font-weight: 700; }
-  .pane { display: none; }
-  .pane.on { display: block; }
+    .nav-links a:hover { color: var(--text); }
 
-  .inst-grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
-  .dl-box {
-    background: #14161B;
-    border: 1px solid #262A33;
-    border-radius: 18px;
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .dl-file { font-size: 19px; font-weight: 700; color: #FFFFFF; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .dl-meta { font-size: 13px; color: #9BA1AE; }
-  .dl-box .btn-primary, .dl-box .btn-secondary { width: 100%; height: 46px; font-size: 14px; }
-  .dl-note {
-    font-size: 13px;
-    line-height: 1.55;
-    color: #9BA1AE;
-    padding-top: 12px;
-    border-top: 1px solid #22252E;
-  }
+    /* Hero */
+    .hero {
+      padding: 56px 0 36px;
+    }
 
-  .steps {
-    background: #14161B;
-    border: 1px solid #262A33;
-    border-radius: 18px;
-    padding: 24px 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-  .step { display: flex; gap: 16px; align-items: flex-start; }
-  .step-num {
-    width: 30px; height: 30px; border-radius: 50%;
-    background: #F5F6F8; color: #090A0C;
-    font-size: 14px; font-weight: 700;
-    display: inline-flex; align-items: center; justify-content: center;
-    flex: none; margin-top: 1px;
-  }
-  .step h4 { font-size: 15px; font-weight: 700; color: #FFFFFF; margin-bottom: 4px; }
-  .step p { font-size: 14px; color: #9BA1AE; line-height: 1.6; }
-  .step a { color: #FFFFFF; text-decoration: underline; text-underline-offset: 3px; }
-  .code-row {
-    margin-top: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: #0F1013;
-    border: 1px solid #262A33;
-    font-size: 13px;
-    color: #F5F6F8;
-    word-break: break-all;
-  }
-  .copy-btn {
-    flex: none;
-    height: 30px;
-    padding: 0 12px;
-    border-radius: 8px;
-    background: #1B1D22;
-    border: 1px solid #2E323C;
-    font-size: 12px;
-    font-weight: 600;
-    color: #F5F6F8;
-  }
-  .copy-btn:hover { background: #F5F6F8; color: #090A0C; }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      min-height: 24px;
+    }
 
-  /* QR section */
-  .qr-banner {
-    background: #14161B;
-    border: 1px solid #262A33;
-    border-radius: 22px;
-    padding: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 32px;
-  }
-  .qr-banner h2 { font-size: clamp(22px, 3vw, 30px); font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; margin-bottom: 10px; }
-  .qr-banner p { font-size: 15px; color: #9BA1AE; max-width: 580px; }
+    .meta-tag {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-2);
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
 
-  /* Footer */
-  footer { padding: 40px 0 56px; color: #6B7280; font-size: 14px; }
-  .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-  .foot-links { display: flex; flex-wrap: wrap; gap: 20px; }
-  .foot-links a:hover { color: #FFFFFF; }
+    .meta-tag[hidden] { display: none; }
 
-  @media (max-width: 900px) {
-    .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .inst-grid { grid-template-columns: 1fr; }
-    .qr-banner { flex-direction: column; align-items: flex-start; padding: 28px; }
-  }
-  @media (max-width: 680px) {
-    .nav-links { display: none; }
-    .hero { padding: 48px 0 44px; }
-    .bento { grid-template-columns: 1fr; }
-    .tv-bezel { aspect-ratio: auto; min-height: 290px; }
-    .tv-screen { position: static; }
-    .m-cols { grid-template-columns: 1fr 1fr; }
-    .m-menu { display: none; }
-    .m-dname { font-size: 22px; }
-    .m-osd-ch { font-size: 20px; }
-    .m-osd-bar { display: none; }
-    .m-livebtn { position: static; }
-    .m-ctrls { flex-wrap: wrap; }
-  }
-</style>
+    h1 {
+      font-size: clamp(28px, 5vw, 40px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      margin-bottom: 14px;
+    }
+
+    .lead {
+      font-size: 16px;
+      color: var(--text-2);
+      max-width: 600px;
+    }
+
+    /* Downloads */
+    .section {
+      padding: 28px 0;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-3);
+      margin-bottom: 14px;
+    }
+
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .dl-card {
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transition: border-color 0.15s ease;
+    }
+
+    .dl-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .dl-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .dl-name {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .dl-sub {
+      font-size: 13px;
+      color: var(--text-3);
+    }
+
+    .dl-ext {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn-primary:hover {
+      background: #E4E7EC;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-3);
+    }
+
+    /* Install Tabs */
+    .install-box {
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      background: #0D0F12;
+      overflow-x: auto;
+    }
+
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-2);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 8px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab:hover { color: var(--text); }
+
+    .tab[aria-selected="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 600;
+    }
+
+    .panel {
+      display: none;
+      padding: 22px;
+    }
+
+    .panel.active { display: block; }
+
+    .steps {
+      list-style: none;
+      counter-reset: step;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .steps li {
+      counter-increment: step;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+
+    .steps li::before {
+      content: counter(step);
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .steps strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .steps a {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--border-strong);
+    }
+
+    .steps a:hover {
+      text-decoration-color: var(--text);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: var(--text);
+    }
+
+    .panel-note {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-3);
+    }
+
+    /* Specs */
+    .specs {
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0;
+    }
+
+    .spec {
+      padding: 18px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .spec:nth-child(odd) { padding-right: 24px; }
+    .spec:nth-child(even) { padding-left: 24px; }
+
+    .spec-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .spec-desc {
+      font-size: 13.5px;
+      color: var(--text-2);
+    }
+
+    /* QR Banner */
+    .pair-bar {
+      margin-top: 8px;
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .pair-text strong {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .pair-text span {
+      font-size: 13.5px;
+      color: var(--text-2);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 40px;
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      font-size: 13px;
+      color: var(--text-3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .foot-links {
+      display: flex;
+      gap: 18px;
+    }
+
+    .foot-links a:hover { color: var(--text); }
+
+    @media (max-width: 720px) {
+      .hero { padding: 36px 0 24px; }
+      .dl-grid { grid-template-columns: 1fr; }
+      .specs { grid-template-columns: 1fr; }
+      .spec:nth-child(odd), .spec:nth-child(even) { padding-left: 0; padding-right: 0; }
+      .nav-links { gap: 14px; }
+    }
+  </style>
 </head>
 <body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <rect x="1.5" y="3" width="13" height="9" rx="2" stroke="#F5F6F8" stroke-width="1.5"/>
+            <path d="M5.5 14.5H10.5" stroke="#9DA4B0" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>IPTV</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#install">Установка</a>
+        <a href="./pair/">Передать по QR</a>
+        <a href="https://github.com/volnalabs/IPTV" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
-<header class="nav">
-  <div class="wrap nav-inner">
-    <a class="brand" href="#">
-      <span class="mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/>
-          <path d="M8.5 20.5h7"/>
-          <polygon points="10.2,8.4 15.2,11 10.2,13.6" fill="#FFFFFF" stroke="none"/>
-        </svg>
-      </span>
-      <span>IPTV</span>
-    </a>
-    <nav class="nav-links" aria-label="Навигация">
-      <a href="#features">Возможности</a>
-      <a href="#install">Установка</a>
-      <a href="./pair/">QR-подключение</a>
-      <a href="https://github.com/volnalabs/IPTV">GitHub</a>
-    </nav>
-    <a class="nav-cta" href="#install">Скачать</a>
-  </div>
-</header>
-
-<main>
-  <section class="hero">
-    <div class="wrap">
+  <main class="wrap">
+    <section class="hero">
       <div class="hero-top">
-        <div class="eyebrow"><span class="eyebrow-dot"></span>Samsung TV · LG TV · Android TV</div>
-        <h1>Телевидение для вашего ТВ. Ничего лишнего.</h1>
-        <p class="hero-lead">
-          Спокойный монохромный интерфейс для пульта, мгновенный кэш EPG без подвисаний, стабильный прямой эфир и отправка плейлистов с телефона по QR-коду.
-        </p>
-        <div class="actions">
-          <a class="btn-primary" href="#install">
-            <svg class="btn-icon" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>
-            Скачать для ТВ
+        <span class="meta-tag">Только для ТВ</span>
+        <span class="meta-tag" id="verTag" hidden></span>
+      </div>
+      <h1>IPTV-плеер для телевизора</h1>
+      <p class="lead">
+        Samsung TV (Tizen), LG TV (webOS) и Android TV. Быстрое переключение каналов, локальный кэш программы передач, архивы и добавление ссылок с телефона по QR-коду.
+      </p>
+    </section>
+
+    <section class="section" id="download">
+      <div class="section-title">Скачать последнюю версию</div>
+      <div class="dl-grid">
+        <div class="dl-card">
+          <div class="dl-head">
+            <div>
+              <div class="dl-name">Samsung TV</div>
+              <div class="dl-sub">Tizen 2.4 и выше</div>
+            </div>
+            <span class="dl-ext">.wgt</span>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/volnalabs/IPTV/releases/latest/download/iptv-samsung.wgt">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13H13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Скачать .wgt
           </a>
-          <a class="btn-secondary" href="./pair/">
-            <svg class="btn-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
-            Подключить плейлист по QR
+        </div>
+
+        <div class="dl-card">
+          <div class="dl-head">
+            <div>
+              <div class="dl-name">LG TV</div>
+              <div class="dl-sub">webOS 3.0 и выше</div>
+            </div>
+            <span class="dl-ext">.ipk</span>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/volnalabs/IPTV/releases/latest/download/iptv-lg.ipk">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13H13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Скачать .ipk
+          </a>
+        </div>
+
+        <div class="dl-card">
+          <div class="dl-head">
+            <div>
+              <div class="dl-name">Android TV</div>
+              <div class="dl-sub">Android 5.0+ и AOSP</div>
+            </div>
+            <span class="dl-ext">.apk</span>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/volnalabs/IPTV/releases/latest/download/iptv.apk">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13H13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Скачать .apk
           </a>
         </div>
       </div>
+    </section>
 
-      <div class="stage-wrap">
-        <div class="stage-bar">
-          <div class="seg" role="tablist" aria-label="Предпросмотр интерфейса">
-            <button type="button" class="act" data-screen="guide" role="tab" aria-selected="true">Гид каналов</button>
-            <button type="button" data-screen="osd" role="tab" aria-selected="false">Живой эфир</button>
-            <button type="button" data-screen="arch" role="tab" aria-selected="false">Архив</button>
-          </div>
-          <span class="stage-note">Монохромный интерфейс 1920×1080 без размытий и лишнего шума</span>
+    <section class="section" id="install">
+      <div class="section-title">Установка</div>
+      <div class="install-box">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" aria-selected="true" data-tab="samsung">Samsung TV (EasyTizen)</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="lg">LG TV (webOS)</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="android">Android TV</button>
         </div>
 
-        <div class="tv-bezel">
-          <!-- Screen 1: Guide -->
-          <div class="tv-screen m-guide on" id="scr-guide">
-            <div class="m-head">
-              <div class="m-hleft">
-                <span class="m-pl">Домашний ТВ</span>
-                <span class="m-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg></span>
-              </div>
-              <div class="m-hright">
-                <span class="m-clk">19:45</span>
-                <span class="m-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span>
-              </div>
-            </div>
-            <div class="m-cols">
-              <div class="m-menu">
-                <div class="m-mrow"><span>Избранное</span><span>14</span></div>
-                <div class="m-mrow"><span>Недавние</span><span>8</span></div>
-                <div class="m-mrow act"><span>Все каналы</span><span>420</span></div>
-                <div class="m-sep"></div>
-                <div class="m-mrow"><span>Кино и сериалы</span><span>68</span></div>
-                <div class="m-mrow"><span>Спорт</span><span>32</span></div>
-                <div class="m-mrow"><span>Познавательные</span><span>45</span></div>
-                <div class="m-mrow"><span>Новости</span><span>19</span></div>
-              </div>
-              <div class="m-tiles">
-                <div class="m-trow">
-                  <span class="m-tnum">11</span>
-                  <div class="m-tring"><div class="m-tcard">КП<small>Кинопремьера</small></div></div>
-                </div>
-                <div class="m-trow sel">
-                  <span class="m-tnum">12</span>
-                  <div class="m-tring"><div class="m-tcard">НТВ<small>НТВ HD</small></div></div>
-                </div>
-                <div class="m-trow">
-                  <span class="m-tnum">13</span>
-                  <div class="m-tring"><div class="m-tcard">М!<small>Матч! Премьер</small></div></div>
-                </div>
-              </div>
-              <div class="m-det">
-                <div class="m-badges">
-                  <span class="m-sq">A</span>
-                  <span class="m-sq">HD</span>
-                  <span class="m-dsub">Вечерний выпуск новостей</span>
-                </div>
-                <div class="m-dname">НТВ HD</div>
-                <div class="m-progs">
-                  <div class="m-pr"><b>18:30</b><span>Следствие вели…</span></div>
-                  <div class="m-pr now">
-                    <b>19:00</b>
-                    <div style="flex:1">
-                      <div>Вечерний выпуск новостей</div>
-                      <div class="m-pbar"><i></i></div>
-                    </div>
-                  </div>
-                  <div class="m-pr"><b>20:00</b><span>Документальный фильм</span></div>
-                  <div class="m-pr"><b>21:15</b><span>Художественный фильм</span></div>
-                </div>
-              </div>
-            </div>
+        <div class="panel active" id="panel-samsung" role="tabpanel">
+          <ol class="steps">
+            <li><div>На телевизоре откройте <strong>Apps</strong>, нажмите на пульте <code>1 2 3 4 5</code>, включите <strong>Developer Mode</strong>, укажите IP-адрес вашего ПК и полностью перезагрузите телевизор (удерживая кнопку питания).</div></li>
+            <li><div>Скачайте <a href="https://github.com/volnalabs/EasyTizen/releases/latest" target="_blank" rel="noopener">EasyTizen</a> и файл <code>iptv-samsung.wgt</code> выше.</div></li>
+            <li><div>Запустите <strong>EasyTizen</strong>, введите IP-адрес телевизора, выберите скачанный <code>iptv-samsung.wgt</code> и нажмите установку.</div></li>
+            <li><div>Откройте приложение на ТВ и отсканируйте QR-код телефоном, чтобы передать ссылку на плейлист.</div></li>
+          </ol>
+          <div class="panel-note">
+            <span>Дальнейшие обновления веб-части приходят на телевизор автоматически.</span>
+            <a class="btn btn-secondary" href="https://github.com/volnalabs/EasyTizen/releases/latest" target="_blank" rel="noopener">Открыть EasyTizen</a>
           </div>
+        </div>
 
-          <!-- Screen 2: Open Live OSD -->
-          <div class="tv-screen m-osd" id="scr-osd">
-            <div class="m-osd-top">
-              <div class="m-osd-pills">
-                <span class="m-pill">1920 × 1080</span>
-                <span class="m-pill"><span class="m-pill-dot"></span>Эфир</span>
-              </div>
-              <span class="m-clk">19:45</span>
-            </div>
-            <div class="m-osd-video-hint">Открытый видеокадр — более 80% экрана свободно</div>
-            <div class="m-osd-bot">
-              <div class="m-osd-logo">НТВ</div>
-              <div class="m-osd-num"><span>▲</span>1465<span>▼</span></div>
-              <div class="m-osd-info">
-                <div class="m-osd-cat">Федеральные</div>
-                <div class="m-osd-ch">НТВ HD</div>
-                <div class="m-osd-line">
-                  <span>19:00 – 20:00</span>
-                  <strong style="color:#FFFFFF;font-weight:600">Вечерний выпуск новостей</strong>
-                  <span class="m-osd-bar"><i></i></span>
-                  <span style="color:#6B7280">|</span>
-                  <span class="m-osd-next">20:00 Документальный фильм</span>
-                </div>
-              </div>
-            </div>
+        <div class="panel" id="panel-lg" role="tabpanel">
+          <ol class="steps">
+            <li><div>Установите приложение <strong>Developer Mode</strong> из магазина LG Content Store на телевизоре, войдите в аккаунт и включите <strong>Dev Mode Status</strong> и <strong>Key Server</strong>.</div></li>
+            <li><div>Скачайте <a href="https://github.com/webosbrew/dev-manager-desktop/releases/latest" target="_blank" rel="noopener">webOS Dev Manager</a> на ПК и файл <code>iptv-lg.ipk</code> выше.</div></li>
+            <li><div>Подключите телевизор в webOS Dev Manager по его IP и парольной фразе, затем установите <code>iptv-lg.ipk</code>.</div></li>
+            <li><div>После запуска отсканируйте QR-код на экране телевизора, чтобы добавить плейлист с телефона.</div></li>
+          </ol>
+          <div class="panel-note">
+            <span>На LG без root-доступа таймер Developer Mode нужно периодически продлевать в приложении на ТВ.</span>
+            <a class="btn btn-secondary" href="https://github.com/webosbrew/dev-manager-desktop/releases/latest" target="_blank" rel="noopener">webOS Dev Manager</a>
           </div>
+        </div>
 
-          <!-- Screen 3: Archive Dock -->
-          <div class="tv-screen m-arch" id="scr-arch">
-            <div class="m-osd-top">
-              <div class="m-osd-pills">
-                <span class="m-pill">Запись · сегодня 18:30</span>
-              </div>
-              <span class="m-clk">19:45</span>
-            </div>
-            <div class="m-dock">
-              <div class="m-dhead">
-                <div>
-                  <div class="m-dtitle">Следствие вели…</div>
-                  <div class="m-dmeta"><span>1465 · НТВ HD</span><span class="m-sq">Запись</span></div>
-                </div>
-                <div class="m-dtime">00:24:10 / 01:00:00</div>
-              </div>
-              <div class="m-timeline">
-                <div class="m-bub">00:24:10</div>
-                <div class="m-track"><div class="m-fill"><span class="m-thumb"></span></div></div>
-              </div>
-              <div class="m-ctrls">
-                <span class="m-cbtn">|◀</span>
-                <span class="m-cbtn">−30</span>
-                <span class="m-cbtn big">❚❚</span>
-                <span class="m-cbtn">+30</span>
-                <span class="m-cbtn">▶|</span>
-                <span class="m-livebtn">В эфир</span>
-              </div>
-            </div>
+        <div class="panel" id="panel-android" role="tabpanel">
+          <ol class="steps">
+            <li><div>Скачайте <code>iptv.apk</code> и перенесите на ТВ-приставку (флешкой, через Send Files to TV или <code>adb install iptv.apk</code>).</div></li>
+            <li><div>Разрешите установку из неизвестных источников для файлового менеджера и установите APK.</div></li>
+            <li><div>Откройте приложение (работает и в стандартном Android TV, и на AOSP-лаунчерах) и отсканируйте QR-код телефоном в той же Wi-Fi сети.</div></li>
+          </ol>
+          <div class="panel-note">
+            <span>На Android TV передача ссылок с телефона работает локально внутри домашней сети без внешних серверов.</span>
           </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="features">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-label">Архитектура</div>
-        <h2>Сделано специально для экрана телевизора</h2>
-        <p>Никакой мобильной логики и лишних эффектов — быстрый отклик на Tizen 2.4+, webOS 3.0+ и Android TV.</p>
-      </div>
-      <div class="bento">
-        <div class="card">
-          <div class="card-ico"><svg viewBox="0 0 24 24"><path d="M5 12h4l2-6 4 12 2-6h2"/></svg></div>
-          <h3>Стабильный прямой эфир</h3>
-          <p>Увеличенные и адаптивные буферы для Samsung AVPlay, hls.js и ExoPlayer, синхронизация без ускорения выше 1.0x и тихий реконнект без мигающих спиннеров.</p>
+    <section class="section">
+      <div class="section-title">Основное</div>
+      <div class="specs">
+        <div class="spec">
+          <div class="spec-title">Настройка без пульта</div>
+          <div class="spec-desc">Плейлисты, EPG и плагины отправляются с телефона по QR-коду. Экранная клавиатура осталась только для поиска каналов.</div>
         </div>
-        <div class="card">
-          <div class="card-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></div>
-          <h3>EPG без подвисаний на старте</h3>
-          <p>Распаковка .gz микро-чанками по 4 КБ, поканальное хранение в IndexedDB и автоматическая пауза фоновой обработки при каждом нажатии пульта.</p>
+        <div class="spec">
+          <div class="spec-title">Кэш EPG без лагов</div>
+          <div class="spec-desc">Телепрограмма фильтруется под ваш плейлист, хранится локально по каналам и обновляется в фоне без фризов пульта.</div>
         </div>
-        <div class="card">
-          <div class="card-ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg></div>
-          <h3>Настройка только по QR-коду</h3>
-          <p>Отправляйте плейлист M3U/M3U8, отдельную ссылку EPG или JS-плагин прямо с телефона. На Samsung и LG ссылка шифруется ключом из QR-кода.</p>
+        <div class="spec">
+          <div class="spec-title">Архивы и перемотка</div>
+          <div class="spec-desc">Поддержка catchup (Flussonic, Xtream Codes, shift/append) и компактный таймлайн перемотки.</div>
         </div>
-        <div class="card">
-          <div class="card-ico"><svg viewBox="0 0 24 24"><path d="M5.2 8.8A7.5 7.5 0 1 1 4.5 12M4.6 4.9v4h4M12 8.5V12l2.5 1.5"/></svg></div>
-          <h3>Архив и перемотка (Catchup)</h3>
-          <p>Прошедшие передачи включаются с начала и управляются монохромным доком в стиле YouTube TV с переходом к соседним программам и возвратом в эфир.</p>
-        </div>
-        <div class="card">
-          <div class="card-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
-          <h3>Несколько плейлистов и плагины</h3>
-          <p>Переключайте плейлисты из шапки гида, добавляйте каналы в избранное удержанием OK и подключайте единые JS-плагины для всех платформ.</p>
-        </div>
-        <div class="card">
-          <div class="card-ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></div>
-          <h3>Бесплатно и открыто (MIT)</h3>
-          <p>Без рекламы, аккаунтов и телеметрии. Приложение само проверяет новые релизы на GitHub и обновляется прямо на телевизоре.</p>
+        <div class="spec">
+          <div class="spec-title">Контроль потока</div>
+          <div class="spec-desc">Выбор аудиодорожки, субтитров, соотношения сторон, режима буфера и автоматическое восстановление после обрыва.</div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="install">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-label">Установка</div>
-        <h2>Выберите платформу вашего телевизора</h2>
-        <p>Прямые пакеты из последнего релиза GitHub и пошаговая установка за пару минут.</p>
-      </div>
-
-      <div class="ptabs" role="tablist" aria-label="Платформы ТВ">
-        <button type="button" class="ptab act" data-plat="samsung" role="tab" aria-selected="true">Samsung TV (Tizen)</button>
-        <button type="button" class="ptab" data-plat="lg" role="tab" aria-selected="false">LG TV (webOS)</button>
-        <button type="button" class="ptab" data-plat="android" role="tab" aria-selected="false">Android TV / Приставки</button>
-      </div>
-
-      <!-- Samsung TV -->
-      <div class="pane on" id="plat-samsung">
-        <div class="inst-grid">
-          <div class="dl-box">
-            <div class="dl-file">iptv-samsung.wgt</div>
-            <div class="dl-meta">Samsung TV · Tizen 2.4 и новее</div>
-            <a class="btn-primary" href="https://github.com/volnalabs/IPTV/releases/latest/download/iptv-samsung.wgt">Скачать iptv-samsung.wgt</a>
-            <a class="btn-secondary" href="https://github.com/volnalabs/EasyTizen/releases/latest">Скачать EasyTizen</a>
-            <div class="dl-note">
-              Устанавливается по Wi-Fi через <strong>EasyTizen</strong> — без Tizen Studio и SDK, в том числе прямо со смартфона Android, Windows, macOS или Linux.
-            </div>
-          </div>
-          <div class="steps">
-            <div class="step">
-              <span class="step-num">1</span>
-              <div>
-                <h4>Скачайте пакет и утилиту EasyTizen</h4>
-                <p>Скачайте <code>iptv-samsung.wgt</code> и <a href="https://github.com/volnalabs/EasyTizen/releases/latest">EasyTizen</a> на телефон Android или компьютер в той же сети Wi-Fi. Запустите EasyTizen — на экране отобразится ваш <strong>Host PC IP</strong>.</p>
-              </div>
-            </div>
-            <div class="step">
-              <span class="step-num">2</span>
-              <div>
-                <h4>Включите Developer Mode на Samsung TV</h4>
-                <p>Откройте <strong>Apps</strong> на телевизоре, наберите на пульте <strong>1 2 3 4 5</strong>, включите <strong>Developer Mode</strong>, введите <strong>Host PC IP</strong> из EasyTizen и полностью перезагрузите телевизор удержанием кнопки питания.</p>
-              </div>
-            </div>
-            <div class="step">
-              <span class="step-num">3</span>
-              <div>
-                <h4>Установите приложение одним нажатием</h4>
-                <p>В EasyTizen найдите телевизор, выберите <code>iptv-samsung.wgt</code> и нажмите «Установить». Утилита сама подпишет пакет и установит IPTV в раздел Apps. Дальнейшие обновления приходят по воздуху внутри приложения.</p>
-              </div>
-            </div>
-          </div>
+    <section class="section">
+      <div class="pair-bar">
+        <div class="pair-text">
+          <strong>Уже открыли приложение на телевизоре?</strong>
+          <span>Отсканируйте QR-код камерой телефона или откройте страницу отправки ссылок вручную.</span>
         </div>
+        <a class="btn btn-secondary" href="./pair/">Открыть страницу QR</a>
       </div>
+    </section>
+  </main>
 
-      <!-- LG TV -->
-      <div class="pane" id="plat-lg">
-        <div class="inst-grid">
-          <div class="dl-box">
-            <div class="dl-file">iptv-lg.ipk</div>
-            <div class="dl-meta">LG TV · webOS 3.0 и новее</div>
-            <a class="btn-primary" href="https://github.com/volnalabs/IPTV/releases/latest/download/iptv-lg.ipk">Скачать iptv-lg.ipk</a>
-            <a class="btn-secondary" href="https://github.com/webosbrew/dev-manager-desktop/releases/latest">Скачать webOS Dev Manager</a>
-            <div class="dl-note">
-              Устанавливается через <strong>webOS Dev Manager</strong> (Windows / macOS / Linux) или через <strong>Homebrew Channel</strong>, если он уже есть на телевизоре.
-            </div>
-          </div>
-          <div class="steps">
-            <div class="step">
-              <span class="step-num">1</span>
-              <div>
-                <h4>Включите режим разработчика LG</h4>
-                <p>Создайте бесплатный аккаунт на <a href="https://webostv.developer.lge.com/">webostv.developer.lge.com</a>, установите <strong>Developer Mode</strong> из LG Content Store, включите <strong>Dev Mode Status</strong> (ТВ перезагрузится), затем активируйте <strong>Key Server</strong>.</p>
-              </div>
-            </div>
-            <div class="step">
-              <span class="step-num">2</span>
-              <div>
-                <h4>Подключите телевизор в webOS Dev Manager</h4>
-                <p>Откройте <a href="https://github.com/webosbrew/dev-manager-desktop/releases/latest">webOS Dev Manager</a>, нажмите <strong>Add Device</strong> и введите IP-адрес и Passphrase с экрана Developer Mode.</p>
-              </div>
-            </div>
-            <div class="step">
-              <span class="step-num">3</span>
-              <div>
-                <h4>Установите iptv-lg.ipk</h4>
-                <p>Нажмите <strong>Install</strong> и выберите скачанный <code>iptv-lg.ipk</code>. Не забывайте периодически продлевать таймер Developer Mode кнопкой Extend (или включите автопродление в webOS Dev Manager / Homebrew Channel).</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Android TV -->
-      <div class="pane" id="plat-android">
-        <div class="inst-grid">
-          <div class="dl-box">
-            <div class="dl-file">iptv.apk</div>
-            <div class="dl-meta">Android TV, Google TV и AOSP-приставки</div>
-            <a class="btn-primary" href="https://github.com/volnalabs/IPTV/releases/latest/download/iptv.apk">Скачать iptv.apk</a>
-            <a class="btn-secondary" href="https://github.com/volnalabs/IPTV/releases">Все релизы на GitHub</a>
-            <div class="dl-note">
-              Нативное приложение на Kotlin и Media3 (ExoPlayer). Работает на сертифицированных Android TV / Google TV и на AOSP-приставках (Ugoos, Tanix и др.).
-            </div>
-          </div>
-          <div class="steps">
-            <div class="step">
-              <span class="step-num">1</span>
-              <div>
-                <h4>Через Downloader прямо на телевизоре</h4>
-                <p>Установите приложение <strong>Downloader</strong> из Google Play, разрешите ему установку из неизвестных источников и введите прямую ссылку:</p>
-                <div class="code-row">
-                  <code id="apkUrl">https://github.com/volnalabs/IPTV/releases/latest/download/iptv.apk</code>
-                  <button type="button" class="copy-btn" id="copyApk">Копировать</button>
-                </div>
-              </div>
-            </div>
-            <div class="step">
-              <span class="step-num">2</span>
-              <div>
-                <h4>Или с USB-флешки</h4>
-                <p>Скачайте <code>iptv.apk</code>, перенесите на флешку и откройте файл через любой файловый менеджер на телевизоре или приставке.</p>
-              </div>
-            </div>
-            <div class="step">
-              <span class="step-num">3</span>
-              <div>
-                <h4>Отправьте плейлист по QR-коду</h4>
-                <p>После запуска на экране появится QR-код локального сервера Android TV. Наведите камеру телефона в той же сети Wi-Fi — каналы загрузятся автоматически.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <div class="qr-banner">
-        <div>
-          <h2>Подключение плейлиста с телефона</h2>
-          <p>Не нужно вводить длинные ссылки пультом. Откройте настройки на телевизоре, отсканируйте QR-код камерой телефона или перейдите на страницу отправки ссылок.</p>
-        </div>
-        <a class="btn-primary" href="./pair/">Открыть QR-подключение</a>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <div class="wrap foot-inner">
-    <div>IPTV · Открытый плеер для умных телевизоров (MIT)</div>
+  <footer class="wrap">
+    <span>volnalabs / IPTV</span>
     <div class="foot-links">
-      <a href="https://github.com/volnalabs/IPTV/releases/latest">Последний релиз</a>
-      <a href="./pair/">QR-подключение</a>
-      <a href="https://github.com/volnalabs/IPTV/blob/main/docs/PLUGINS.md">Плагины</a>
-      <a href="https://github.com/volnalabs/IPTV">GitHub</a>
+      <a href="https://github.com/volnalabs/IPTV/releases" target="_blank" rel="noopener">Все релизы</a>
+      <a href="https://github.com/volnalabs/EasyTizen" target="_blank" rel="noopener">EasyTizen</a>
+      <a href="https://github.com/volnalabs/IPTV" target="_blank" rel="noopener">Исходный код</a>
     </div>
-  </div>
-</footer>
+  </footer>
 
-<script>
-(function () {
-  var screenBtns = document.querySelectorAll('[data-screen]');
-  for (var i = 0; i < screenBtns.length; i++) {
-    screenBtns[i].addEventListener('click', function () {
-      var target = this.getAttribute('data-screen');
-      for (var j = 0; j < screenBtns.length; j++) {
-        var on = screenBtns[j].getAttribute('data-screen') === target;
-        screenBtns[j].className = on ? 'act' : '';
-        screenBtns[j].setAttribute('aria-selected', on ? 'true' : 'false');
-      }
-      var ids = ['guide', 'osd', 'arch'];
-      for (var k = 0; k < ids.length; k++) {
-        var el = document.getElementById('scr-' + ids[k]);
-        if (el) el.className = 'tv-screen m-' + ids[k] + (ids[k] === target ? ' on' : '');
-      }
-    });
-  }
-
-  var platBtns = document.querySelectorAll('[data-plat]');
-  for (var p = 0; p < platBtns.length; p++) {
-    platBtns[p].addEventListener('click', function () {
-      var target = this.getAttribute('data-plat');
-      for (var j = 0; j < platBtns.length; j++) {
-        var on = platBtns[j].getAttribute('data-plat') === target;
-        platBtns[j].className = on ? 'ptab act' : 'ptab';
-        platBtns[j].setAttribute('aria-selected', on ? 'true' : 'false');
-      }
-      var ids = ['samsung', 'lg', 'android'];
-      for (var k = 0; k < ids.length; k++) {
-        var el = document.getElementById('plat-' + ids[k]);
-        if (el) el.className = ids[k] === target ? 'pane on' : 'pane';
-      }
-    });
-  }
-
-  var copyBtn = document.getElementById('copyApk');
-  var apkUrl = document.getElementById('apkUrl');
-  if (copyBtn && apkUrl) {
-    copyBtn.addEventListener('click', function () {
-      var text = apkUrl.textContent;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          copyBtn.textContent = 'Скопировано';
-          setTimeout(function () { copyBtn.textContent = 'Копировать'; }, 1800);
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('.tab');
+      var panels = document.querySelectorAll('.panel');
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].addEventListener('click', function () {
+          var target = this.getAttribute('data-tab');
+          for (var j = 0; j < tabs.length; j++) {
+            tabs[j].setAttribute('aria-selected', tabs[j] === this ? 'true' : 'false');
+          }
+          for (var k = 0; k < panels.length; k++) {
+            panels[k].classList.toggle('active', panels[k].id === 'panel-' + target);
+          }
         });
       }
-    });
-  }
-})();
-</script>
+
+      fetch('https://api.github.com/repos/volnalabs/IPTV/releases/latest')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.tag_name) {
+            var el = document.getElementById('verTag');
+            el.textContent = d.tag_name;
+            el.hidden = false;
+          }
+        })
+        .catch(function () {});
+    })();
+  </script>
 </body>
 </html>
