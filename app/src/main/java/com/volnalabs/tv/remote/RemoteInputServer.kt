@@ -192,35 +192,37 @@ class RemoteInputServer(
 
     private fun page(title: String, content: String) = """
         <!doctype html><html lang="ru"><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <meta name="theme-color" content="#090A0C">
         <title>$title — IPTV</title>
         <style>
-          *{box-sizing:border-box;margin:0;padding:0}
-          body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0A0B0E;color:#F5F7FA;display:flex;justify-content:center;padding:20px 16px 40px}
-          main{width:100%;max-width:480px}
+          *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+          body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#090A0C;color:#F5F6F8;min-height:100vh;display:flex;justify-content:center;padding:24px 16px 44px}
+          main{width:100%;max-width:460px}
           .head{display:flex;align-items:center;gap:14px;margin-bottom:20px}
-          .mark{width:44px;height:44px;border-radius:12px;background:#FF6A4D;display:flex;align-items:center;justify-content:center;flex:none}
-          .mark svg{width:24px;height:24px;fill:#0A0B0E}
-          h1{font-size:20px;line-height:26px;font-weight:600}
-          .sub{font-size:13px;color:#A8B0C0;margin-top:2px}
-          .card{background:#12141A;border:1px solid #282D3A;border-radius:20px;padding:20px}
-          .tabs{display:flex;gap:6px;padding:4px;margin-bottom:18px;border-radius:14px;background:#0A0B0E;border:1px solid #282D3A}
-          .tab{flex:1;height:40px;border:0;border-radius:10px;background:transparent;color:#A8B0C0;font-size:14px;font-weight:500;cursor:pointer}
-          .tab.act{background:#242836;color:#F5F7FA;border:1px solid #FF6A4D;font-weight:600}
-          label{display:block;font-size:13px;color:#A8B0C0;margin:14px 0 6px;font-weight:500}
+          .mark{width:46px;height:46px;border-radius:14px;background:#1A1D23;border:1px solid #2E323C;display:flex;align-items:center;justify-content:center;flex:none}
+          .mark svg{width:24px;height:24px;fill:none;stroke:#FFFFFF;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+          h1{font-size:20px;line-height:26px;font-weight:700;letter-spacing:-0.015em;color:#FFFFFF}
+          .sub{font-size:13px;color:#9BA1AE;margin-top:2px}
+          .card{background:#14161B;border:1px solid #262A33;border-radius:20px;padding:20px}
+          .tabs{display:flex;gap:4px;padding:4px;margin-bottom:20px;border-radius:14px;background:#0F1013;border:1px solid #262A33}
+          .tab{flex:1;height:40px;border:0;border-radius:10px;background:transparent;color:#9BA1AE;font-size:14px;font-weight:600;cursor:pointer}
+          .tab.act{background:#F5F6F8;color:#090A0C;font-weight:700}
+          label{display:block;font-size:13px;color:#9BA1AE;margin:14px 0 6px;font-weight:500}
           form label:first-of-type{margin-top:0}
-          input{width:100%;height:48px;padding:0 14px;border-radius:12px;border:1px solid #3A4154;background:#1A1D25;color:#F5F7FA;font-size:15px;outline:none}
-          input:focus{border-color:#FF6A4D;background:#242836}
-          input::placeholder{color:#7B8498}
-          .warn{margin-top:14px;padding:12px 14px;border-radius:12px;background:#1A1D25;border:1px solid #3A4154;font-size:13px;line-height:18px;color:#C2CAD8}
-          button[type=submit]{margin-top:20px;width:100%;height:50px;border:0;border-radius:14px;background:#FF6A4D;color:#0A0B0E;font-size:16px;font-weight:600;cursor:pointer}
-          .msg{padding:14px 16px;border-radius:12px;font-size:15px;line-height:22px;border:1px solid #282D3A;background:#1A1D25}
+          input{width:100%;height:48px;padding:0 14px;border-radius:12px;border:1px solid #2E323C;background:#0F1013;color:#F5F6F8;font-size:16px;outline:none}
+          input:focus{border-color:#F5F6F8;background:#181A20}
+          input::placeholder{color:#6B7280}
+          .warn{margin-top:14px;padding:12px 14px;border-radius:12px;background:#1A1D23;border:1px solid #2E323C;font-size:13px;line-height:19px;color:#9BA1AE}
+          button[type=submit]{margin-top:20px;width:100%;height:50px;border:0;border-radius:12px;background:#F5F6F8;color:#090A0C;font-size:16px;font-weight:700;cursor:pointer}
+          button[type=submit]:active{opacity:.88}
+          .msg{padding:14px 16px;border-radius:12px;font-size:15px;line-height:22px;border:1px solid #262A33;background:#0F1013}
           .msg.ok{border-color:rgba(52,211,153,.45);color:#34D399;background:rgba(52,211,153,.10)}
-          .msg.err{border-color:rgba(248,113,113,.45);color:#FCA5A5;background:rgba(248,113,113,.12)}
-          .back{display:inline-block;margin-top:16px;color:#F5F7FA;font-size:14px}
+          .msg.err{border-color:rgba(239,68,68,.45);color:#FCA5A5;background:rgba(239,68,68,.12)}
+          .back{display:inline-flex;align-items:center;margin-top:16px;padding:10px 16px;border-radius:10px;background:#1A1D23;border:1px solid #2E323C;color:#F5F6F8;font-size:14px;font-weight:600;text-decoration:none}
           .hide{display:none}
         </style></head><body><main>
-        <div class="head"><div class="mark"><svg viewBox="0 0 24 24"><path d="M9 7l8.5 5L9 17z"/></svg></div>
+        <div class="head"><div class="mark"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="13" rx="2.5"/><path d="M8.5 20.5h7"/><polygon points="10.2,8.4 15.2,11 10.2,13.6" fill="#FFFFFF" stroke="none"/></svg></div>
         <div><h1>$title</h1><div class="sub">Настройка Android TV с телефона</div></div></div>
         <div class="card">$content</div></main></body></html>
     """.trimIndent()

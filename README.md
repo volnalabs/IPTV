@@ -4,18 +4,18 @@
 
 <br><br>
 
-[![Последняя версия](https://img.shields.io/github/v/release/volnalabs/IPTV?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=FF6A4D&style=for-the-badge)](https://github.com/volnalabs/IPTV/releases/latest)
-[![Сборка](https://img.shields.io/github/actions/workflow/status/volnalabs/IPTV/build.yml?label=%D1%81%D0%B1%D0%BE%D1%80%D0%BA%D0%B0&style=for-the-badge&color=242836)](https://github.com/volnalabs/IPTV/actions)
-[![Загрузки](https://img.shields.io/github/downloads/volnalabs/IPTV/total?label=%D0%B7%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&color=242836&style=for-the-badge)](https://github.com/volnalabs/IPTV/releases)
-[![Лицензия MIT](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-242836?style=for-the-badge)](LICENSE)
+[![Последняя версия](https://img.shields.io/github/v/release/volnalabs/IPTV?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=F5F6F8&labelColor=14161B&style=for-the-badge)](https://github.com/volnalabs/IPTV/releases/latest)
+[![Сборка](https://img.shields.io/github/actions/workflow/status/volnalabs/IPTV/build.yml?label=%D1%81%D0%B1%D0%BE%D1%80%D0%BA%D0%B0&style=for-the-badge&color=262A33&labelColor=14161B)](https://github.com/volnalabs/IPTV/actions)
+[![Загрузки](https://img.shields.io/github/downloads/volnalabs/IPTV/total?label=%D0%B7%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&color=262A33&labelColor=14161B&style=for-the-badge)](https://github.com/volnalabs/IPTV/releases)
+[![Лицензия MIT](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-262A33?style=for-the-badge&labelColor=14161B)](LICENSE)
 
-**[Скачать](#download)** &nbsp;·&nbsp; **[Установка](#install)** &nbsp;·&nbsp; [Настройка по QR](#qr-setup) &nbsp;·&nbsp; [Управление](#controls) &nbsp;·&nbsp; [Плагины](#plugins) &nbsp;·&nbsp; [Вопросы](#faq)
+**[Сайт проекта](https://volnalabs.github.io/IPTV/)** &nbsp;·&nbsp; **[Скачать](#download)** &nbsp;·&nbsp; **[Установка](#install)** &nbsp;·&nbsp; [Настройка по QR](https://volnalabs.github.io/IPTV/pair/) &nbsp;·&nbsp; [Управление](#controls) &nbsp;·&nbsp; [Плагины](#plugins) &nbsp;·&nbsp; [Вопросы](#faq)
 
 <br>
 
 <img src="docs/img/tv-guide.jpg" width="100%" alt="Гид на телевизоре: разделы, плитки каналов и телепрограмма">
 
-<sub>Интерфейс Solid Dark Tech для телевизоров: разделы слева, плитки каналов посередине, телепрограмма справа.</sub>
+<sub>Монохромный интерфейс для телевизоров: категории слева, плитки каналов посередине, телепрограмма справа.</sub>
 
 </div>
 
@@ -33,16 +33,16 @@
 
 <img src="docs/img/readme/f-guide.svg" width="52" height="52" align="left" alt="">
 
-**Современный ТВ-интерфейс Solid Dark Tech**<br>
-Чёткие контуры фокуса, высокая контрастность и компактный инфобар (OSD) внизу кадра без тяжёлых размытий и лишнего затемнения экрана.
+**Спокойный монохромный ТВ-интерфейс**<br>
+Тёмный графит и чистые белые акценты фокуса без размытий и свечений: 3-колоночный гид с плитками логотипов и открытый Live OSD внизу экрана (> 80% видео свободно).
 
 </td>
 <td width="50%" valign="top">
 
 <img src="docs/img/readme/f-zap.svg" width="52" height="52" align="left" alt="">
 
-**Мгновенное переключение и управление потоком**<br>
-Кнопки ▲▼ листают каналы без задержек, а прямо во время просмотра доступны выбор аудиодорожки, субтитров, формата кадра (Вписать / Заполнить / 16:9 / 4:3) и режима буфера.
+**Стабильный прямой эфир и управление потоком**<br>
+Адаптивные буферы на AVPlay, `hls.js` и ExoPlayer без циклов ребуфера каждые 5 секунд, переключение ▲▼, выбор аудиодорожки, субтитров и формата кадра.
 
 </td>
 </tr>
@@ -51,8 +51,8 @@
 
 <img src="docs/img/readme/f-epg.svg" width="52" height="52" align="left" alt="">
 
-**Быстрый EPG с кэшированием без лагов**<br>
-Телепрограмма хранится в компактном локальном кэше (24 ч, поддержка ETag / 304) и фильтруется только по каналам плейлиста. Разбор идёт микро-тиками и мгновенно уступает место нажатиям пульта.
+**Быстрый EPG без лагов на старте**<br>
+Распаковка `.gz` микро-чанками по 4 КБ, поканальное хранение в IndexedDB (TTL 24 ч, `ETag` / `304`) и мгновенная пауза фоновой обработки при нажатии пульта.
 
 </td>
 <td width="50%" valign="top">
@@ -69,8 +69,8 @@
 
 <img src="docs/img/readme/f-archive.svg" width="52" height="52" align="left" alt="">
 
-**Архив и сетка телепрограммы**<br>
-Прошедшие передачи (если провайдер отдаёт `catchup`) включаются с начала и перематываются по шкале. В гиде доступна полная сетка «каналы × время».
+**Архив и перемотка (Catchup)**<br>
+Прошедшие передачи (если провайдер отдаёт `catchup`) включаются с начала и управляются монохромным доком перемотки в стиле YouTube TV с переключением соседних передач.
 
 </td>
 <td width="50%" valign="top">
@@ -78,7 +78,7 @@
 <img src="docs/img/readme/f-number.svg" width="52" height="52" align="left" alt="">
 
 **Умный ввод номера и поиск**<br>
-Цифры пульта сразу показывают подходящие каналы, а поиск по каналам, передачам и записям работает через встроенную ТВ-клавиатуру.
+Цифры пульта сразу показывают подходящие каналы, а поиск по каналам, передачам и записям доступен из шапки гида и по красной кнопке.
 
 </td>
 </tr>
@@ -136,24 +136,20 @@
 
 <table>
 <tr>
-<td width="50%"><img src="docs/img/tv-osd.jpg" alt="Эфир"><br><sub><b>Эфир.</b> Компактный инфобар внизу экрана. ◀ — гид, ▶ — программа канала</sub></td>
+<td width="50%"><img src="docs/img/tv-osd.jpg" alt="Эфир"><br><sub><b>Эфир.</b> Открытый Live OSD внизу экрана. ◀ — гид, ▶ — программа канала</sub></td>
 <td width="50%"><img src="docs/img/tv-programme.jpg" alt="Программа канала"><br><sub><b>Программа канала.</b> Прошедшие передачи со значком ⟲ можно смотреть в записи</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/tv-grid.jpg" alt="Сетка телепрограммы"><br><sub><b>Сетка «каналы × время».</b> Видно, что идёт на соседних каналах</sub></td>
+<td><img src="docs/img/tv-search.jpg" alt="Поиск"><br><sub><b>Поиск.</b> Встроенная экранная клавиатура; каналы, передачи и записи по разделам</sub></td>
 <td><img src="docs/img/tv-number.jpg" alt="Ввод номера"><br><sub><b>Номер канала.</b> Набрали «1» — сразу показаны подходящие каналы</sub></td>
 </tr>
 <tr>
-<td><img src="docs/img/tv-search.jpg" alt="Поиск"><br><sub><b>Поиск.</b> Встроенная экранная клавиатура; каналы, передачи и записи по разделам</sub></td>
-<td><img src="docs/img/tv-archive.jpg" alt="Запись передачи"><br><sub><b>Архив.</b> Шкала перемотки: ◀ ▶ двигают метку, точное время видно над ней</sub></td>
-</tr>
-<tr>
+<td><img src="docs/img/tv-archive.jpg" alt="Запись передачи"><br><sub><b>Архив.</b> Монохромный док перемотки в стиле YouTube TV</sub></td>
 <td><img src="docs/img/tv-actions.jpg" alt="Избранное"><br><sub><b>Избранное.</b> Удержание OK сразу добавляет или убирает канал</sub></td>
-<td><img src="docs/img/tv-playlists.jpg" alt="Выбор плейлиста"><br><sub><b>Плейлисты.</b> Мгновенное переключение прямо из шапки гида</sub></td>
 </tr>
 <tr>
+<td><img src="docs/img/tv-playlists.jpg" alt="Выбор плейлиста"><br><sub><b>Плейлисты.</b> Мгновенное переключение прямо из шапки гида</sub></td>
 <td><img src="docs/img/tv-settings.jpg" alt="Настройки"><br><sub><b>Настройки и QR.</b> Добавление плейлистов, EPG и плагинов с телефона</sub></td>
-<td><img src="docs/img/tv-plugin.jpg" alt="Карточка плагина"><br><sub><b>Плагины.</b> Порядок работы, статус, включение и удаление</sub></td>
 </tr>
 </table>
 

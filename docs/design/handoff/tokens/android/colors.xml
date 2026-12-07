@@ -21,10 +21,10 @@
     <color name="paper">#FFEFEAE0</color>
     <color name="paper_hover">#FFF8F5EF</color>
     <color name="paper_pressed">#FFDDD7CB</color>
-    <color name="accent">#FFE8956A</color>
-    <color name="accent_on_paper">#FFA0461C</color>
-    <color name="on_accent">#FF1C120C</color>
-    <color name="accent_subtle">#29E8956A</color>
+    <color name="accent">#FFFFFFFF</color>
+    <color name="accent_on_paper">#FF0B0C0E</color>
+    <color name="on_accent">#FF0B0C0E</color>
+    <color name="accent_subtle">#29FFFFFF</color>
     <color name="progress_track">#29F2F0EC</color>
     <color name="progress_fill">#FF9A978F</color>
     <color name="progress_buffer">#52F2F0EC</color>
@@ -43,7 +43,7 @@
     <color name="success_subtle">#2474C79A</color>
     <color name="scrim_guide">#F00D0D0E</color>
     <color name="scrim_mini">#E60A0A0B</color>
-    <color name="accent_ring">#8CE8956A</color>
+    <color name="accent_ring">#59FFFFFF</color>
     <color name="osd_track">#47F2F0EC</color>
     <color name="osd_tile">#24F2F0EC</color>
     <color name="ctl_btn">#1AF2F0EC</color>

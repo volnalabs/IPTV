@@ -24,10 +24,10 @@
   --focus-ring: var(--paper);
   --selected-bg: var(--surface-2);
   --active-indicator: var(--paper);
-  --accent: #e8956a;
-  --accent-on-paper: #a0461c;
-  --on-accent: #1c120c;
-  --accent-subtle: rgba(232, 149, 106, 0.16);
+  --accent: #FFFFFF;
+  --accent-on-paper: #0B0C0E;
+  --on-accent: #0B0C0E;
+  --accent-subtle: rgba(255, 255, 255, 0.14);
   --live: var(--accent);
   --progress-track: rgba(242, 240, 236, 0.16);
   --progress-fill: #9a978f;

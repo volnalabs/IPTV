@@ -209,7 +209,7 @@ class SettingsActivity : BaseActivity() {
         fun stepList(steps: List<String>): View = u.col {
             steps.forEachIndexed { i, t ->
                 addView(u.row {
-                    addView(u.text("${i + 1}", 24, C.ACCENT, 600).apply { gravity = Gravity.CENTER; background = u.rect(C.S2, 999, C.ACCENT, 2) }, u.lin(44, 44, r = 18))
+                    addView(u.text("${i + 1}", 22, C.WHITE, 700).apply { gravity = Gravity.CENTER; background = u.rect(C.S2, 999, C.LINE_CTL, 1) }, u.lin(44, 44, r = 18))
                     addView(u.text(t, 28, C.T1, lines = 2, lineHeight = 36), u.lin(0, WRAP, 1f))
                 }, u.lin(MATCH, WRAP, t = if (i == 0) 8 else 16))
             }
@@ -370,23 +370,23 @@ class SettingsActivity : BaseActivity() {
                 title.text = "Добро пожаловать"
                 if (busy != null) {
                     head += u.col(Gravity.CENTER_HORIZONTAL) {
-                        u.pad(this, 0, 160, 0, 0)
-                        addView(Spinner(this@SettingsActivity, u.p(6).toFloat()), u.lin(80, 80))
-                        addView(u.text("Загружаем каналы", 44, C.T1, 600), u.lin(t = 32))
-                        addView(u.text(Repo.hostOf(pendingUrl) + " · обычно это занимает несколько секунд", 30, C.T2), u.lin(t = 12))
-                        addView(u.text("Первый канал включится сам. Телепрограмма догрузится потом.", 30, C.T2, lines = 3).apply { gravity = Gravity.CENTER }, u.lin(t = 8))
+                        u.pad(this, 0, 180, 0, 0)
+                        addView(PillLoaderView(this@SettingsActivity), u.lin(220, 4))
+                        addView(u.text("Загружаем каналы", 44, C.WHITE, 600), u.lin(t = 28))
+                        addView(u.text(Repo.hostOf(pendingUrl) + " · обычно это занимает несколько секунд", 28, C.T2), u.lin(t = 12))
+                        addView(u.text("Первый канал включится сам. Телепрограмма догрузится потом.", 28, C.T2, lines = 3).apply { gravity = Gravity.CENTER }, u.lin(t = 8))
                     }
                     return head to out
                 }
                 head += u.row(Gravity.TOP) {
                     addView(u.col {
-                        addView(u.text("Добро пожаловать", 64, C.T1, 600).apply { letterSpacing = -0.01f })
-                        addView(u.text("Отправьте ссылку на плейлист с телефона — набирать адрес пультом не нужно.", 30, C.T2, lines = 3, lineHeight = 40), u.lin(MATCH, WRAP, t = 12))
+                        addView(u.text("Добро пожаловать", 64, C.WHITE, 700).apply { letterSpacing = -0.01f })
+                        addView(u.text("Отправьте ссылку на плейлист с телефона — набирать адрес пультом не нужно.", 28, C.T2, lines = 3, lineHeight = 38), u.lin(MATCH, WRAP, t = 12))
                         listOf("Наведите камеру телефона на QR-код справа", "Вставьте ссылку на плейлист провайдера (.m3u / .m3u8)", "Нажмите «Отправить на телевизор» — каналы включатся сами").forEachIndexed { i, t ->
                             addView(u.row {
-                                addView(u.text("${i + 1}", 24, C.ACCENT, 600).apply { gravity = Gravity.CENTER; background = u.rect(C.S2, 999, C.ACCENT, 2) }, u.lin(48, 48, r = 20))
-                                addView(u.text(t, 30, C.T1, lines = 2, lineHeight = 40), u.lin(0, WRAP, 1f))
-                            }, u.lin(MATCH, WRAP, t = if (i == 0) 44 else 20))
+                                addView(u.text("${i + 1}", 22, C.WHITE, 700).apply { gravity = Gravity.CENTER; background = u.rect(C.S2, 999, C.LINE_CTL, 1) }, u.lin(44, 44, r = 18))
+                                addView(u.text(t, 28, C.T1, lines = 2, lineHeight = 36), u.lin(0, WRAP, 1f))
+                            }, u.lin(MATCH, WRAP, t = if (i == 0) 40 else 18))
                         }
                         if (pairError.isNotEmpty()) {
                             addView(banner(R.drawable.ic_alert, C.ERROR, C.ERROR_SUBTLE, "Не удалось открыть плейлист", pairError))
@@ -509,13 +509,13 @@ class SettingsActivity : BaseActivity() {
         if (!onb) cats.forEachIndexed { i, (id, t) ->
             val sel = !inPane && i == cat
             val act = i == cat
-            val color = if (sel || act) C.T1 else C.T2
+            val color = if (sel) C.INK else if (act) C.WHITE else C.T2
             catsBox.addView(u.row {
-                background = if (sel) u.rect(C.FOCUS_BG, 16, C.ACCENT, 3) else if (act) u.rect(C.S3, 16, C.LINE, 1) else null
-                u.pad(this, 24, 0, 24, 0)
+                background = if (sel) u.rect(C.WHITE, 14) else if (act) u.rect(C.S3H, 14) else null
+                u.pad(this, 22, 0, 22, 0)
                 val icon = when (id) { "playlists" -> R.drawable.ic_list; "playback" -> R.drawable.ic_frame; "plugins" -> R.drawable.ic_plug; else -> R.drawable.ic_info }
-                addView(u.icon(icon, 36, if (sel) C.ACCENT else color), u.lin(36, 36, r = 20))
-                addView(u.text(t, 30, color, if (sel) 600 else if (act) 500 else 400))
+                addView(u.icon(icon, 32, if (sel) C.INK else if (act) C.WHITE else C.T3), u.lin(32, 32, r = 18))
+                addView(u.text(t, 28, color, if (sel) 600 else if (act) 500 else 400))
                 if (id == "playlists" && !Repo.prefs.seen("playlists")) addView(u.newTag(), u.lin(l = 12))
                 addView(View(context), u.lin(0, 1, 1f))
                 val count = when (id) {
@@ -523,10 +523,10 @@ class SettingsActivity : BaseActivity() {
                     "plugins" -> Plugins.items.value.let { l -> if (l.isEmpty()) "нет" else "${l.count { it.enabled }} из ${l.size}" }
                     else -> ""
                 }
-                addView(u.text(count, 26, if (sel) C.T2_FOCUS else C.T3))
+                addView(u.text(count, 24, if (sel) C.INK else if (act) C.T2_FOCUS else C.T3))
                 contentDescription = t
                 setOnClickListener { inPane = false; cat = i; openView(id) }
-            }, u.lin(MATCH, 80, b = 8))
+            }, u.lin(MATCH, 72, b = 6))
         }
         (paneScroll.layoutParams as? FrameLayout.LayoutParams)?.leftMargin = u.p(if (onb) 96 else PANE_L)
         renderQrCard()
@@ -547,7 +547,7 @@ class SettingsActivity : BaseActivity() {
                     val sel = inPane && i == index
                     btnRow.addView(button(it.title, it.icon, sel, it.danger, it.off, it.spin, primary = it.primary).apply {
                         setOnClickListener { _ -> if (!it.off) { index = i; inPane = true; it.action?.invoke() } }
-                    }, u.lin(WRAP, 64, r = 16))
+                    }, u.lin(WRAP, 60, r = 14))
                     k++
                 }
             }
@@ -559,30 +559,30 @@ class SettingsActivity : BaseActivity() {
     private fun row(it: Item, i: Int): View {
         val u = ui
         val sel = inPane && i == index
-        val main = if (it.off) C.TD else C.T1
-        val second = if (sel) C.T2_FOCUS else C.T2
+        val main = if (it.off) C.TD else if (sel) C.INK else C.T1
+        val second = if (sel) C.INK_MUTED else C.T2
         return u.row {
-            background = if (sel) u.rect(C.FOCUS_BG, 20, C.ACCENT, 3) else u.rect(C.S1, 20, C.LINE, 1)
-            minimumHeight = u.p(104)
-            u.pad(this, 24, 20, 32, 20)
+            background = if (sel) u.rect(C.WHITE, 18, C.WHITE, 2) else u.rect(C.S2, 18, C.LINE, 1)
+            minimumHeight = u.p(96)
+            u.pad(this, 24, 18, 28, 18)
             if (sel) tag = "sel"
-            val chip = if (sel) C.S3H else C.S3
+            val chip = if (sel) 0x1A0B0C0E else C.S3
             when {
-                it.order > 0 -> addView(u.text(it.order.toString(), 28, if (sel) C.T1 else C.T2, 600).apply { gravity = Gravity.CENTER; background = u.rect(chip, 999) }, u.lin(64, 64, r = 24))
-                it.spin -> addView(u.box { background = u.rect(chip, 999); addView(Spinner(context, u.p(4).toFloat()), u.fr(32, 32, Gravity.CENTER)) }, u.lin(64, 64, r = 24))
-                it.icon != 0 -> addView(u.box { background = u.rect(chip, 999); addView(u.icon(it.icon, 36, if (sel) C.ACCENT else C.T1), u.fr(36, 36, Gravity.CENTER)) }, u.lin(64, 64, r = 24))
+                it.order > 0 -> addView(u.text(it.order.toString(), 26, if (sel) C.INK else C.T2, 600).apply { gravity = Gravity.CENTER; background = u.rect(chip, 999) }, u.lin(60, 60, r = 22))
+                it.spin -> addView(u.box { background = u.rect(chip, 999); addView(Spinner(context, u.p(4).toFloat()), u.fr(30, 30, Gravity.CENTER)) }, u.lin(60, 60, r = 22))
+                it.icon != 0 -> addView(u.box { background = u.rect(chip, 999); addView(u.icon(it.icon, 32, if (sel) C.INK else C.T1), u.fr(32, 32, Gravity.CENTER)) }, u.lin(60, 60, r = 22))
             }
             addView(u.col {
-                addView(u.text(it.title, 30, main, if (sel) 600 else 500))
-                if (it.desc.isNotEmpty()) addView(u.text(it.desc, 28, second, lines = 2))
+                addView(u.text(it.title, 28, main, if (sel) 600 else 500))
+                if (it.desc.isNotEmpty()) addView(u.text(it.desc, 24, second, lines = 2))
             }, u.lin(0, WRAP, 1f))
             if (it.value.isNotEmpty()) addView(u.row {
-                val c = if (it.valueColor == C.ERROR) (if (sel) C.ERROR_FOCUS else C.ERROR) else if (sel) C.T2_FOCUS else if (it.valueColor != 0) it.valueColor else C.T2
-                if (it.valueIcon != 0) addView(u.icon(it.valueIcon, 32, if (it.valueIcon == R.drawable.ic_check) C.SUCCESS else c), u.lin(32, 32, r = 10))
-                addView(u.text(it.value, 28, c))
+                val c = if (it.valueColor == C.ERROR) C.ERROR else if (sel) C.INK_MUTED else if (it.valueColor != 0) it.valueColor else C.T2
+                if (it.valueIcon != 0) addView(u.icon(it.valueIcon, 28, if (it.valueIcon == R.drawable.ic_check) C.SUCCESS else c), u.lin(28, 28, r = 10))
+                addView(u.text(it.value, 26, c))
             }, u.lin(l = 24))
             if (it.sw != null) addView(u.switch(it.sw, sel, 72), u.lin(72, 40, l = 24))
-            else if (it.chev) addView(u.icon(R.drawable.ic_chevron_right, 28, second), u.lin(28, 28, l = 16))
+            else if (it.chev) addView(u.icon(R.drawable.ic_chevron_right, 26, second), u.lin(26, 26, l = 16))
             contentDescription = it.title + if (it.value.isNotEmpty()) ", " + it.value else ""
             if (it.sw != null) stateDescription(this, it.sw)
             setOnClickListener { _ -> index = i; inPane = true; it.action?.invoke() }

@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
-import android.graphics.CornerPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -13,11 +12,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.util.AttributeSet
-import android.util.TypedValue
 import android.view.View
 import android.view.animation.LinearInterpolator
+import androidx.core.content.res.ResourcesCompat
+import com.volnalabs.tv.R
 import kotlin.math.min
-import kotlin.math.sin
 
 private val NON_WORD_RE = Regex("[^0-9A-Za-zА-Яа-яЁё]+")
 
@@ -33,8 +32,13 @@ fun initials(name: String): String {
     return out.ifEmpty { "•" }.uppercase()
 }
 
-/** Заглушка логотипа: буквы названия на нейтральной графитовой плитке с тонкой рамкой. */
-class LetterDrawable(name: String, private val density: Float, private val tile: Int = C.LOGO_TILE) : Drawable() {
+/** Заглушка логотипа: буквы названия на нейтральной графитовой плитке. */
+class LetterDrawable(
+    name: String,
+    private val density: Float,
+    private val tile: Int = C.LOGO_TILE,
+    private val drawBorder: Boolean = true
+) : Drawable() {
     private val letters = initials(name)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tile }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -43,7 +47,7 @@ class LetterDrawable(name: String, private val density: Float, private val tile:
         color = C.LINE
     }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = C.T1
+        color = C.WHITE
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
@@ -60,10 +64,12 @@ class LetterDrawable(name: String, private val density: Float, private val tile:
         rect.set(b)
         val radius = if (corner >= 0) corner else min(b.width(), b.height()) * 0.14f
         canvas.drawRoundRect(rect, radius, radius, fill)
-        val half = border.strokeWidth * 0.5f
-        strokeRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
-        canvas.drawRoundRect(strokeRect, (radius - half).coerceAtLeast(0f), (radius - half).coerceAtLeast(0f), border)
-        text.textSize = min(b.height() * 0.42f, b.width() * 0.9f / letters.length.coerceAtLeast(2) * 1.4f)
+        if (drawBorder) {
+            val half = border.strokeWidth * 0.5f
+            strokeRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
+            canvas.drawRoundRect(strokeRect, (radius - half).coerceAtLeast(0f), (radius - half).coerceAtLeast(0f), border)
+        }
+        text.textSize = min(b.height() * 0.44f, b.width() * 0.88f / letters.length.coerceAtLeast(2) * 1.4f)
         val y = rect.centerY() - (text.descent() + text.ascent()) / 2
         canvas.drawText(letters, rect.centerX(), y, text)
     }
@@ -101,83 +107,147 @@ abstract class AnimatedView @JvmOverloads constructor(context: Context, attrs: A
     override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); sync() }
 }
 
+/** Тонкий монохромный горизонтальный индикатор загрузки (белый бегущий луч по графитовой полосе). */
+class PillLoaderView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AnimatedView(context, attrs) {
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF22252E.toInt() }
+    private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.WHITE }
+    private val trackRect = RectF()
+    private val beamRect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = h / 2f
+        trackRect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(trackRect, r, r, trackPaint)
+        val beamW = w * 0.38f
+        val cycle = (time / 1.15f) % 1f
+        val eased = if (cycle < 0.5f) 2f * cycle * cycle else 1f - (-2f * cycle + 2f) * (-2f * cycle + 2f) / 2f
+        val left = -beamW + (w + beamW) * eased
+        val clampedLeft = left.coerceIn(0f, w)
+        val clampedRight = (left + beamW).coerceIn(0f, w)
+        if (clampedRight > clampedLeft) {
+            beamRect.set(clampedLeft, 0f, clampedRight, h)
+            canvas.drawRoundRect(beamRect, r, r, beamPaint)
+        }
+    }
+}
+
 /**
- * Заставка Solid Dark Tech: строгий геометрический знак без свечения,
- * название и три точки индикации загрузки на чистом графитовом фоне.
+ * Монохромная заставка IPTV: графитовый фон #0F1013, лаконичная эмблема 84×84 (#1A1D23 + рамка #2E323C)
+ * со строгим ТВ-контуром и белым треугольником play, wordmark IPTV (Onest),
+ * тонкий горизонтальный индикатор загрузки 220×3 и подпись состояния.
  */
 class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AnimatedView(context, attrs) {
-    private val baseSize = 104f * dp
-    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.ACCENT }
-    private val play = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = C.BG
-        pathEffect = CornerPathEffect(baseSize * 0.045f)
-    }
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = C.T1
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 30f, resources.displayMetrics)
-        letterSpacing = 0.32f
-    }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.ACCENT_SOFT }
-    private val baseRect = RectF(-baseSize / 2f, -baseSize / 2f, baseSize / 2f, baseSize / 2f)
-    private val triangle = Path().apply {
-        val r = baseSize * 0.2f
-        moveTo(-r * 0.72f, -r)
-        lineTo(r * 1.02f, 0f)
-        lineTo(-r * 0.72f, r)
-        close()
-    }
+    private val boldFont: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.onest_bold) }.getOrNull() ?: Typeface.DEFAULT_BOLD
+    private val regularFont: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.onest_regular) }.getOrNull() ?: Typeface.DEFAULT
 
-    /** Подпись под точками (например, «Загружаю каналы…»). */
-    var caption: String = ""
-        set(value) { field = value; invalidate() }
+    private val boxFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A1D23.toInt() }
+    private val boxStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = C.LINE }
+    private val tvStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = C.T2
+    }
+    private val playFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.WHITE }
+    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = C.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = boldFont
+        letterSpacing = 0.24f
+    }
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF22252E.toInt() }
+    private val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.WHITE }
     private val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = C.T3
         textAlign = Paint.Align.CENTER
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+        typeface = regularFont
     }
 
+    private val boxRect = RectF()
+    private val tvRect = RectF()
+    private val trackRect = RectF()
+    private val beamRect = RectF()
+    private val playPath = Path()
+
+    /** Подпись под индикатором (например, «Запуск…»). */
+    var caption: String = "Запуск…"
+        set(value) { field = value; invalidate() }
+
     override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(C.BG)
+        val s = min(width / 1920f, height / 1080f).coerceAtLeast(0.5f)
         val t = time
         val cx = width / 2f
-        val cy = height / 2f - 36 * dp
+        val cy = height / 2f - 54f * s
 
-        // Быстрое появление: 0 → 1 за 0,2 с без свечения и тяжёлых градиентов
-        val intro = (t / 0.2f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) * (1 - it) }
-        val scale = 0.92f + 0.08f * intro
-        val size = baseSize * scale
+        val intro = (t / 0.18f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }
         val alpha = (255 * intro).toInt()
 
-        // Значок: плоский скруглённый квадрат #FF6A4D и треугольник «play» #0A0B0E
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.scale(scale, scale)
-        mark.alpha = alpha
-        canvas.drawRoundRect(baseRect, baseSize * 0.24f, baseSize * 0.24f, mark)
-        play.alpha = alpha
-        canvas.drawPath(triangle, play)
-        canvas.restore()
+        // Эмблема 84×84 в координатах 1920×1080
+        val boxSize = 84f * s
+        val half = boxSize / 2f
+        boxRect.set(cx - half, cy - half, cx + half, cy + half)
+        boxFill.alpha = alpha
+        boxStroke.alpha = alpha
+        boxStroke.strokeWidth = maxOf(1f, 1.5f * s)
+        val boxRad = 22f * s
+        canvas.drawRoundRect(boxRect, boxRad, boxRad, boxFill)
+        canvas.drawRoundRect(boxRect, boxRad, boxRad, boxStroke)
 
-        // Название
-        val textIntro = ((t - 0.1f) / 0.2f).coerceIn(0f, 1f)
-        title.alpha = (255 * textIntro).toInt()
-        val ty = cy + size / 2f + 54 * dp + (1 - textIntro) * 8 * dp
-        // letterSpacing добавляет отступ после последней буквы — сдвигаем, чтобы стояло ровно по центру
-        canvas.drawText("IPTV", cx + title.textSize * 0.16f, ty, title)
+        // Векторный контур экрана + белый треугольник play (вписываем в 44×44 внутри 84×84)
+        val ic = 44f * s
+        val icL = cx - ic / 2f
+        val icT = cy - ic / 2f
+        val unit = ic / 24f
+        tvStroke.alpha = alpha
+        tvStroke.strokeWidth = maxOf(1.2f, 1.6f * unit)
+        tvRect.set(icL + 3f * unit, icT + 5f * unit, icL + 21f * unit, icT + 17.5f * unit)
+        canvas.drawRoundRect(tvRect, 2.6f * unit, 2.6f * unit, tvStroke)
+        canvas.drawLine(icL + 8.5f * unit, icT + 20f * unit, icL + 15.5f * unit, icT + 20f * unit, tvStroke)
 
-        // Три точки
-        val dotsY = ty + 40 * dp
-        val gap = 18 * dp
-        for (i in 0..2) {
-            val phase = 0.5f + 0.5f * sin(t * 5f - i * 0.9f)
-            dot.alpha = ((70 + 185 * phase) * textIntro).toInt()
-            canvas.drawCircle(cx + (i - 1) * gap, dotsY, (3.2f + 1.4f * phase) * dp, dot)
+        playPath.reset()
+        playPath.moveTo(icL + 10.2f * unit, icT + 8.7f * unit)
+        playPath.lineTo(icL + 15.4f * unit, icT + 11.25f * unit)
+        playPath.lineTo(icL + 10.2f * unit, icT + 13.8f * unit)
+        playPath.close()
+        playFill.alpha = alpha
+        canvas.drawPath(playPath, playFill)
+
+        // Слово IPTV
+        titlePaint.textSize = 40f * s
+        titlePaint.alpha = alpha
+        val wordY = cy + half + 54f * s
+        canvas.drawText("IPTV", cx + titlePaint.textSize * 0.12f, wordY, titlePaint)
+
+        // Тонкая горизонтальная полоса загрузки 220×3
+        val barW = 220f * s
+        val barH = maxOf(2f, 3f * s)
+        val barY = wordY + 34f * s
+        val barL = cx - barW / 2f
+        val barR = barH / 2f
+        trackPaint.alpha = alpha
+        trackRect.set(barL, barY, barL + barW, barY + barH)
+        canvas.drawRoundRect(trackRect, barR, barR, trackPaint)
+
+        val beamW = 84f * s
+        val cycle = (t / 1.15f) % 1f
+        val eased = if (cycle < 0.5f) 2f * cycle * cycle else 1f - (-2f * cycle + 2f) * (-2f * cycle + 2f) / 2f
+        val bL = (barL - beamW + (barW + beamW) * eased).coerceIn(barL, barL + barW)
+        val bR = (barL - beamW + (barW + beamW) * eased + beamW).coerceIn(barL, barL + barW)
+        if (bR > bL) {
+            beamPaint.alpha = alpha
+            beamRect.set(bL, barY, bR, barY + barH)
+            canvas.drawRoundRect(beamRect, barR, barR, beamPaint)
         }
 
+        // Подпись состояния
         if (caption.isNotEmpty()) {
-            captionPaint.alpha = (255 * textIntro).toInt()
-            canvas.drawText(caption, cx, dotsY + 44 * dp, captionPaint)
+            captionPaint.textSize = 22f * s
+            captionPaint.alpha = alpha
+            canvas.drawText(caption, cx, barY + 38f * s, captionPaint)
         }
     }
 }
