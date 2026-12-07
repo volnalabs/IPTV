@@ -12,7 +12,8 @@ body.idle[data-z="play"], body.idle[data-z="ctl"] { cursor: none; }
 #video.ar-fill { object-fit: cover; }
 #video.ar-16-9 { object-fit: fill; }
 #video.ar-4-3 { left: 240px; width: 1440px; object-fit: fill; }
-#av { visibility: hidden; }
+#av { visibility: hidden; background: transparent; }
+html.av, html.av body, body.av, body.av #stage, body.av #av { background: transparent !important; }
 body.av #av { visibility: visible; }
 body.av #video { display: none; }
 .ic { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; -webkit-flex: none; flex: none; }
@@ -583,7 +584,6 @@ body[data-z="play"] #toast, body[data-z="ctl"] #toast { bottom: auto; top: 56px;
 /* Старые ТВ: без анимаций и тяжёлых градиентов; Live OSD — компактная плавающая карточка #121418 */
 body.lite, body.lite * { -webkit-animation: none !important; animation: none !important; -webkit-transition: none !important; transition: none !important; }
 body.lite .fade, body.lite #osdScrimTop { display: none !important; }
-body.lite #osd { left: 96px; right: 96px; bottom: 54px; height: auto; padding: 20px 28px; border-radius: 20px; background: #121418; border: 1px solid #2A2E37; }
 body.lite #topRight .clk { padding: 6px 20px; border-radius: 999px; background: #121418; border: 1px solid #2A2E37; }
 body.lite .sbar i { left: 68px; width: 84px; -webkit-transform: none; transform: none; }
 body.lite #ctl .sb.on .th, body.lite .cap.ring, body.lite #pop, body.lite #toast { box-shadow: none !important; }

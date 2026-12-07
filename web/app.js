@@ -3029,7 +3029,11 @@
           o.type = 'application/avplayer';
           document.body.insertBefore(o, document.body.firstChild);
           av = window.webapis.avplay;
+          cls(document.documentElement, 'av', true);
           cls(document.body, 'av', true);
+          document.documentElement.style.background = 'transparent';
+          document.body.style.background = 'transparent';
+          if ($('stage')) $('stage').style.background = 'transparent';
           done();
           return;
         }
