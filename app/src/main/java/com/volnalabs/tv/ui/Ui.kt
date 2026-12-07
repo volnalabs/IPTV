@@ -1,6 +1,9 @@
 package com.volnalabs.tv.ui
 
+import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import coil.dispose
 import coil.load
 import com.volnalabs.tv.R
 import com.volnalabs.tv.data.Channel
@@ -23,53 +27,90 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Токены дизайн-системы «Тихий эфир» (SPEC, раздел 2). Тёмная тема единственная. */
+/** Токены дизайн-системы Solid Dark Tech (Вариант B). Тёмная тема единственная. */
 object C {
-    const val BG = 0xFF0D0D0E.toInt()
-    const val BG2 = 0xFF131314.toInt()
-    const val S1 = 0xFF19191B.toInt()
-    const val S2 = 0xFF222225.toInt()
-    const val S3 = 0xFF2C2C30.toInt()
-    const val S3H = 0xFF36363B.toInt()
-    const val SCRIM = 0xCC0A0A0B.toInt()
-    const val SCRIM_GUIDE = 0xF00D0D0E.toInt()
-    const val T1 = 0xFFF2F0EC.toInt()
-    const val T2 = 0xFFB8B5AF.toInt()
-    const val T3 = 0xFF9A978F.toInt()
-    const val TD = 0xFF5F5D59.toInt()
-    const val TI = 0xFF141415.toInt()
-    const val TI2 = 0xFF56534D.toInt()
-    const val LINE = 0xFF2E2E32.toInt()
-    const val LINE_CTL = 0xFF77767C.toInt()
-    const val PAPER = 0xFFEFEAE0.toInt()
-    const val ACCENT = 0xFFE8956A.toInt()
-    const val ACCENT_RING = 0x8CE8956A.toInt()
-    const val ACCENT_ON_PAPER = 0xFFA0461C.toInt()
-    const val TRACK = 0x29F2F0EC
-    const val TRACK_ON_PAPER = 0x29141415
-    const val BUFFER = 0x52F2F0EC
-    const val OSD_TRACK = 0x47F2F0EC
-    const val OSD_TILE = 0x24F2F0EC
-    const val CTL_BTN = 0x1AF2F0EC
-    const val CTL_SEP = 0x29F2F0EC
-    const val KEY_ON_VIDEO = 0x29FFFFFF
-    const val LOGO_TILE = 0xFF1F1F22.toInt()
-    const val ERROR = 0xFFF06977.toInt()
-    const val ERROR_ON_PAPER = 0xFFB4232F.toInt()
-    const val ERROR_SUBTLE = 0x24F06977
-    const val WARNING = 0xFFE3BD62.toInt()
-    const val SUCCESS = 0xFF74C79A.toInt()
-    const val NEW_TEXT = 0xFF1C160A.toInt()
+    const val BG = 0xFF0A0B0E.toInt()
+    const val BG2 = 0xFF12141A.toInt()
+    const val S1 = 0xFF12141A.toInt()
+    const val S2 = 0xFF1A1D25.toInt()
+    const val S3 = 0xFF232732.toInt()
+    const val S3H = 0xFF2B303E.toInt()
+    const val SCRIM = 0xDB0A0B0E.toInt()
+    const val SCRIM_GUIDE = 0xFF0A0B0E.toInt()
+    const val T1 = 0xFFF3F5F8.toInt()
+    const val T2 = 0xFFA8B0C0.toInt()
+    const val T3 = 0xFF7B8498.toInt()
+    const val TD = 0xFF4F5666.toInt()
+    const val TI = 0xFF0A0B0E.toInt()
+    const val TI2 = 0xFF3A4154.toInt()
+    const val LINE = 0xFF282D3A.toInt()
+    const val LINE_CTL = 0xFF3A4154.toInt()
+    const val PAPER = 0xFFF3F5F8.toInt()
+    const val ACCENT = 0xFFFF6A4D.toInt()
+    const val ACCENT_SOFT = 0xFFE88B5A.toInt()
+    const val ACCENT_RING = 0xA6E88B5A.toInt()
+    const val ACCENT_ON_PAPER = 0xFFC43C20.toInt()
+    const val TRACK = 0x29F3F5F8
+    const val TRACK_ON_PAPER = 0x290A0B0E
+    const val BUFFER = 0x52F3F5F8
+    const val OSD_TRACK = 0x3DF3F5F8
+    const val OSD_TILE = 0xFF181B23.toInt()
+    const val CTL_BTN = 0xE01A1D25.toInt()
+    const val CTL_SEP = 0xFF282D3A.toInt()
+    const val KEY_ON_VIDEO = 0xDB1A1D25.toInt()
+    const val LOGO_TILE = 0xFF181B23.toInt()
+    const val ERROR = 0xFFF87171.toInt()
+    const val ERROR_ON_PAPER = 0xFFB91C1C.toInt()
+    const val ERROR_SUBTLE = 0x24F87171
+    const val WARNING = 0xFFFBBF24.toInt()
+    const val SUCCESS = 0xFF34D399.toInt()
+    const val NEW_TEXT = 0xFF0A0B0E.toInt()
 }
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+/** Переиспользуемый ImageView логотипа: помнит последний ключ, чтобы не перезагружать картинку при рециклинге. */
+class LogoView(ctx: Context) : ImageView(ctx) {
+    var logoKey: String = ""
+}
+
+/** Переиспользуемая полоса прогресса: обновляется на месте без пересоздания View. */
+class ProgressBarView(ctx: Context, part: Float, track: Int, fill: Int) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var part: Float = part.coerceIn(0f, 1f)
+    private var trackColor: Int = track
+    private var fillColor: Int = fill
+
+    fun setProgress(part: Float, track: Int = trackColor, fill: Int = fillColor) {
+        val clamped = part.coerceIn(0f, 1f)
+        if (this.part == clamped && trackColor == track && fillColor == fill) return
+        this.part = clamped
+        trackColor = track
+        fillColor = fill
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val r = height / 2f
+        paint.color = trackColor
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
+        paint.color = fillColor
+        val w = width * part
+        if (w > 0f) canvas.drawRoundRect(0f, 0f, w, height.toFloat(), r, r, paint)
+    }
+}
 
 /**
  * Помощник для сборки экранов из обычных View. Размеры задаются в единицах макета:
  * на телевизоре — px холста 1920×1080 (scale = ширина экрана ÷ 1920), на телефоне — dp (scale = плотность).
  */
 class Ui(val ctx: Context, val scale: Float) {
+    val isLowRam: Boolean = runCatching {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am != null && (am.isLowRamDevice || am.memoryClass <= 128)
+    }.getOrDefault(false)
+
     fun p(v: Int): Int = (v * scale).roundToInt()
     fun p(v: Float): Int = (v * scale).roundToInt()
 
@@ -105,6 +146,14 @@ class Ui(val ctx: Context, val scale: Float) {
         if (strokeWidth > 0) setStroke(p(strokeWidth).coerceAtLeast(1), stroke)
     }
 
+    /** Прямоугольник со скруглением только справа (для ячеек сетки, начавшихся до левого края окна). */
+    fun rectCut(color: Int, radius: Int, stroke: Int = 0, strokeWidth: Int = 0): GradientDrawable = GradientDrawable().apply {
+        setColor(color)
+        val r = radius * scale
+        cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+        if (strokeWidth > 0) setStroke(p(strokeWidth).coerceAtLeast(1), stroke)
+    }
+
     fun row(gravity: Int = Gravity.CENTER_VERTICAL, build: LinearLayout.() -> Unit = {}): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
@@ -133,45 +182,61 @@ class Ui(val ctx: Context, val scale: Float) {
 
     fun pad(v: View, l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0) = v.setPadding(p(l), p(t), p(r), p(b))
 
-    /** Логотип канала: буквы на нейтральной плитке, картинка поверх после загрузки. Цветных плашек нет. */
-    fun logo(ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0): ImageView = ImageView(ctx).apply {
-        val letters = LetterDrawable(ch.name, 1f, tile).typeface(font(600)).radius(radius * scale)
+    /** Пустой переиспользуемый контейнер логотипа для пулов и RecyclerView. */
+    fun logoView(w: Int, h: Int): LogoView = LogoView(ctx).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         layoutParams = ViewGroup.LayoutParams(p(w), p(h))
-        if (ch.logo.isNullOrEmpty()) setImageDrawable(letters)
-        else {
-            background = rect(tile, radius)
-            if (inset > 0) setPadding(p(inset), p(inset), p(inset), p(inset))
-            load(ch.logo) { placeholder(letters); error(letters); crossfade(false) }
+    }
+
+    /** Привязывает логотип канала к переиспользуемому [LogoView] с точным размером декодирования Coil. */
+    fun bindLogo(img: LogoView, ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0) {
+        val url = ch.logo
+        val key = "${ch.name}|${url.orEmpty()}|$w|$h|$radius|$tile|$inset"
+        if (img.logoKey == key) return
+        img.logoKey = key
+        val letters = LetterDrawable(ch.name, 1f, tile).typeface(font(600)).radius(radius * scale)
+        if (url.isNullOrEmpty()) {
+            img.dispose()
+            img.background = null
+            img.setPadding(0, 0, 0, 0)
+            img.setImageDrawable(letters)
+        } else {
+            img.background = rect(tile, radius, C.LINE, 1)
+            val padPx = if (inset > 0) p(inset) else 0
+            img.setPadding(padPx, padPx, padPx, padPx)
+            val reqW = (p(w) - padPx * 2).coerceAtLeast(1)
+            val reqH = (p(h) - padPx * 2).coerceAtLeast(1)
+            val lowRam = isLowRam
+            img.load(url) {
+                placeholder(letters)
+                error(letters)
+                crossfade(false)
+                size(reqW, reqH)
+                if (lowRam) allowRgb565(true)
+            }
         }
     }
 
+    /** Логотип канала: буквы на нейтральной графитовой плитке, картинка поверх после загрузки. */
+    fun logo(ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0): ImageView =
+        logoView(w, h).also { bindLogo(it, ch, w, h, radius, tile, inset) }
+
     /** Полоса прогресса: дорожка и заполнение на долю [part]. */
-    fun bar(part: Float, track: Int, fill: Int, height: Int): View = object : View(ctx) {
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(canvas: android.graphics.Canvas) {
-            val r = this.height / 2f
-            paint.color = track
-            canvas.drawRoundRect(0f, 0f, width.toFloat(), this.height.toFloat(), r, r, paint)
-            paint.color = fill
-            val w = width * part.coerceIn(0f, 1f)
-            if (w > 0) canvas.drawRoundRect(0f, 0f, w, this.height.toFloat(), r, r, paint)
-        }
-    }.apply { minimumHeight = p(height) }
+    fun bar(part: Float, track: Int, fill: Int, height: Int): ProgressBarView =
+        ProgressBarView(ctx, part, track, fill).apply { minimumHeight = p(height) }
 
     /** Метка «новое». */
     fun newTag(label: String = "новое", size: Int = 20): TextView = text(label, size, C.NEW_TEXT, 600).apply {
-        background = rect(C.WARNING, (size * 0.3f).roundToInt())
+        background = rect(C.ACCENT_SOFT, (size * 0.3f).roundToInt())
         setPadding(p(size / 2), p(size / 10), p(size / 2), p(size / 10))
     }
 
-    /** Переключатель 72×40: выключен — рамка, включён — «бумага». onPaper — внутри строки в фокусе. */
-    /** Переключатель: заливка без рамки, кружок внутри; включён — светлая дорожка, выключен — тёмная. */
+    /** Переключатель: включён — тёплый акцент #FF6A4D, выключен — графитовая дорожка. onPaper — внутри строки в фокусе. */
     fun switch(on: Boolean, onPaper: Boolean, w: Int = 72): View = box {
         val h = w * 40 / 72
         val pad = w * 4 / 72
         val knob = h - pad * 2
-        val track = if (onPaper) (if (on) C.TI else 0x29141415) else if (on) C.PAPER else 0x47F2F0EC
+        val track = if (onPaper) (if (on) C.ACCENT else 0x2E0A0B0E) else if (on) C.ACCENT else C.S3H
         background = rect(track, h / 2)
         layoutParams = ViewGroup.LayoutParams(p(w), p(h))
         addView(View(ctx).apply { background = rect(if (onPaper) (if (on) C.PAPER else C.TI2) else if (on) C.TI else C.T1, knob / 2) },
@@ -189,14 +254,45 @@ private val RU = Locale("ru")
 private val MONTHS = arrayOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
 private val WDAYS = arrayOf("Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
 private val WD = arrayOf("Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб")
-private val clockFormat = SimpleDateFormat("HH:mm", RU)
+private val TL_CLOCK = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm", RU)
+}
+private val TL_DATE = object : ThreadLocal<Date>() {
+    override fun initialValue(): Date = Date()
+}
+private val TL_CAL = object : ThreadLocal<Calendar>() {
+    override fun initialValue(): Calendar = Calendar.getInstance()
+}
+// Кэш последнего локального дня [dayStart, safeEnd] на поток: 23 часа безопасны даже при переводе часов (DST)
+private val TL_DAY = object : ThreadLocal<LongArray>() {
+    override fun initialValue(): LongArray = LongArray(2)
+}
 const val DAY = 86_400_000L
 const val MIN = 60_000L
 
-fun clock(t: Long): String = clockFormat.format(Date(t))
-fun dayStart(t: Long): Long = Calendar.getInstance().apply { timeInMillis = t; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+fun clock(t: Long): String {
+    val d = TL_DATE.get()!!
+    d.time = t
+    return TL_CLOCK.get()!!.format(d)
+}
+
+fun dayStart(t: Long): Long {
+    val cache = TL_DAY.get()!!
+    if (t >= cache[0] && t < cache[1]) return cache[0]
+    val c = TL_CAL.get()!!
+    c.timeInMillis = t
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    val start = c.timeInMillis
+    cache[0] = start
+    cache[1] = start + 23 * 3_600_000L
+    return start
+}
+
 fun dayDiff(t: Long, now: Long): Int = Math.round((dayStart(t) - dayStart(now)).toDouble() / DAY).toInt()
-private fun cal(t: Long) = Calendar.getInstance().apply { timeInMillis = t }
+private fun cal(t: Long): Calendar = TL_CAL.get()!!.apply { timeInMillis = t }
 fun dateText(t: Long): String = cal(t).let { "${it.get(Calendar.DAY_OF_MONTH)} ${MONTHS[it.get(Calendar.MONTH)]}" }
 fun yearText(t: Long): String = cal(t).get(Calendar.YEAR).toString()
 fun weekday(t: Long): String = WDAYS[cal(t).get(Calendar.DAY_OF_WEEK) - 1]

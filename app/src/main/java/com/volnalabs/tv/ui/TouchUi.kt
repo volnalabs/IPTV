@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -26,8 +27,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -36,19 +37,13 @@ import com.volnalabs.tv.data.Channel
 import com.volnalabs.tv.data.Programme
 import com.volnalabs.tv.data.Repo
 
-/** Список строк без отдельных layout-файлов: строка собирается функцией bind заново. */
-class RowsAdapter(private val bind: (Int) -> View, var count: Int = 0) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(FrameLayout(parent.context).apply {
-        layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-    }) {}
-    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        val box = holder.itemView as FrameLayout
-        box.removeAllViews()
-        box.addView(bind(position), FrameLayout.LayoutParams(MATCH, WRAP))
+/** Горизонтальный скролл с обратным вызовом onScrollChanged (совместимо с API 21). */
+private class SyncHScroll(ctx: Context, var onScrollX: ((Int) -> Unit)? = null) : HorizontalScrollView(ctx) {
+    init { isHorizontalScrollBarEnabled = false }
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        if (l != oldl) onScrollX?.invoke(l)
     }
-    override fun getItemCount() = count
-    @SuppressLint("NotifyDataSetChanged")
-    fun update(n: Int) { count = n; notifyDataSetChanged() }
 }
 
 /**
@@ -69,17 +64,19 @@ class TouchUi(private val a: MainActivity) {
     private lateinit var searchBar: LinearLayout
     private lateinit var searchField: EditText
     private lateinit var listView: RecyclerView
-    private lateinit var listAdapter: RowsAdapter
+    private lateinit var listAdapter: ChannelListAdapter
     private lateinit var progCol: LinearLayout
     private lateinit var progDays: LinearLayout
     private lateinit var progView: RecyclerView
-    private lateinit var progAdapter: RowsAdapter
+    private lateinit var progAdapter: ProgListAdapter
     private lateinit var progTop: LinearLayout
     private lateinit var columns: LinearLayout
     private lateinit var listCol: LinearLayout
     private lateinit var stateBox: FrameLayout
     private lateinit var overlay: FrameLayout
     private lateinit var sidePanel: FrameLayout
+    private var sideRv: RecyclerView? = null
+    private var sideAdapter: ChannelListAdapter? = null
     private lateinit var gridLayer: FrameLayout
 
     private var portrait = true
@@ -116,7 +113,12 @@ class TouchUi(private val a: MainActivity) {
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) { if (searching) { a.query = s.toString(); a.runSearch(); renderList() } }
+                override fun afterTextChanged(s: Editable?) {
+                    if (searching) {
+                        a.query = s.toString()
+                        a.searchAsync { if (searching) renderList() }
+                    }
+                }
             })
             setOnEditorActionListener { v, _, _ -> hideKeyboard(v); true }
         }
@@ -128,14 +130,14 @@ class TouchUi(private val a: MainActivity) {
             addView(searchField, u.lin(0, 48, 1f))
             addView(iconButton(R.drawable.ic_close, "Закрыть поиск") { closeSearch() })
         }
-        listAdapter = RowsAdapter({ i -> listRow(i) })
+        listAdapter = ChannelListAdapter()
         listView = RecyclerView(a).apply { layoutManager = LinearLayoutManager(a); adapter = listAdapter; itemAnimator = null; clipToPadding = false }
         listCol = u.col {
             addView(chipsScroll, u.lin(MATCH, 48))
             addView(searchBar, u.lin(MATCH, 48, l = 12, t = 4, r = 12, b = 4))
             addView(listView, u.lin(MATCH, 0, 1f))
         }
-        progAdapter = RowsAdapter({ i -> progRow(i) })
+        progAdapter = ProgListAdapter()
         progView = RecyclerView(a).apply { layoutManager = LinearLayoutManager(a); adapter = progAdapter; itemAnimator = null }
         progDays = u.row { u.pad(this, 12, 0, 12, 0) }
         progTop = u.row { u.pad(this, 16, 8, 8, 0) }
@@ -324,7 +326,7 @@ class TouchUi(private val a: MainActivity) {
             tabs.addView(u.col(Gravity.CENTER_HORIZONTAL) {
                 background = ripple()
                 addView(u.text(t, 15, if (sel) C.T1 else C.T2, if (sel) 600 else 400), u.lin(t = 13))
-                addView(View(a).apply { setBackgroundColor(if (sel) C.T1 else 0) }, u.lin(MATCH, 2, t = 12))
+                addView(View(a).apply { setBackgroundColor(if (sel) C.ACCENT else 0) }, u.lin(MATCH, 2, t = 12))
                 contentDescription = t
                 setOnClickListener { selectTab(i == 1) }
             }, u.lin(0, 48, 1f))
@@ -339,7 +341,7 @@ class TouchUi(private val a: MainActivity) {
     }
 
     private fun chip(label: String, count: String, sel: Boolean, isNew: Boolean = false, click: () -> Unit): View = u.row(Gravity.CENTER) {
-        background = if (sel) u.rect(C.PAPER, 16) else u.rect(C.S2, 16)
+        background = if (sel) u.rect(C.PAPER, 16) else u.rect(C.S2, 16, C.LINE, 1)
         u.pad(this, 12, 0, 12, 0)
         addView(u.text(label, 13, if (sel) C.TI else C.T1, 500))
         if (count.isNotEmpty()) addView(u.text(count, 13, if (sel) C.TI2 else C.T3), u.lin(l = 6))
@@ -365,52 +367,254 @@ class TouchUi(private val a: MainActivity) {
 
     // ---------------------------------------------------------------- список каналов и поиск
 
-    private fun renderList() {
-        if (searching) listAdapter.update(searchRows().size) else listAdapter.update(if (list.isEmpty()) 1 else list.size)
+    private sealed class ListItem {
+        class ChannelItem(val ch: Channel, val name: CharSequence?, val from: List<Channel>?, val groupId: String) : ListItem()
+        class EmptyItem(val icon: Int, val title: String, val text: String) : ListItem()
+        class SectionItem(val name: String, val meta: String, val showNew: Boolean) : ListItem()
+        class SearchItem(val found: Found) : ListItem()
     }
 
-    private fun emptyListState(): View = u.col {
-        u.pad(this, 24, 32, 24, 32)
-        val (icon, t, x) = when (group) {
-            "fav" -> Triple(R.drawable.ic_star, "В избранном пока пусто", "Нажмите звезду в строке канала, чтобы добавить его сюда.")
-            "recent" -> Triple(R.drawable.ic_history, "Здесь появятся каналы, которые вы смотрели", "Последние 7 дней, до 20 каналов.")
-            else -> Triple(R.drawable.ic_alert, "В плейлисте нет каналов", "Ссылка открылась, но в файле нет ни одного канала. Проверьте ссылку у провайдера.")
+    private inner class ChannelListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private var items: List<ListItem> = emptyList()
+
+        @SuppressLint("NotifyDataSetChanged")
+        fun submit(newItems: List<ListItem>) {
+            items = newItems
+            notifyDataSetChanged()
         }
-        addView(u.icon(icon, 32, C.T2), u.lin(32, 32))
-        addView(u.text(t, 17, C.T1, 600, lines = 2), u.lin(t = 12))
-        addView(u.text(x, 15, C.T2, lines = 3), u.lin(t = 4))
+
+        override fun getItemCount(): Int = items.size
+
+        override fun getItemViewType(position: Int): Int = when (items[position]) {
+            is ListItem.ChannelItem -> 0
+            is ListItem.EmptyItem -> 1
+            is ListItem.SectionItem -> 2
+            is ListItem.SearchItem -> 3
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
+            0 -> ChannelVH()
+            1 -> EmptyVH()
+            2 -> SectionVH()
+            else -> SearchItemVH()
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val now = System.currentTimeMillis()
+            when (val item = items[position]) {
+                is ListItem.ChannelItem -> (holder as ChannelVH).bind(item, now)
+                is ListItem.EmptyItem -> (holder as EmptyVH).bind(item)
+                is ListItem.SectionItem -> (holder as SectionVH).bind(item)
+                is ListItem.SearchItem -> (holder as SearchItemVH).bind(item, now)
+            }
+        }
     }
 
     /** Строка канала 64 dp: номер · логотип · название и передача · звезда (отдельная цель 48×48). */
-    private fun channelRow(c: Channel, name: CharSequence? = null, from: List<Channel>? = null, groupId: String = "all"): View {
-        val now = System.currentTimeMillis()
-        val e = a.epg.forChannel(c)
-        val p = e?.indexAt(now) ?: -1
-        val playing = a.cur?.key == c.key
-        val fav = a.isFav(c)
-        return u.row {
+    private inner class ChannelVH : RecyclerView.ViewHolder(
+        u.row {
             background = ripple()
             minimumHeight = u.p(64)
             u.pad(this, 8, 0, 0, 0)
-            addView(u.text(c.number.toString(), 13, C.T3).apply { gravity = Gravity.END }, u.lin(32, WRAP, r = 8))
-            addView(u.logo(c, 56, 42, 6), u.lin(56, 42, r = 12))
-            addView(u.col {
-                addView(u.text(name ?: c.name, 16, C.T1, 500))
-                addView(u.text(if (p >= 0) e!!.titles[p] else if (a.epg.byId.isNotEmpty()) "Нет телепрограммы" else c.group, 13, if (p >= 0) C.T2 else C.T3))
-                if (p >= 0) addView(u.bar((now - e!!.starts[p]).toFloat() / (e.stops[p] - e.starts[p]).coerceAtLeast(1), C.TRACK, if (playing) C.ACCENT else C.T3, 3), u.lin(MATCH, 3, t = 4))
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    ) {
+        private val root = itemView as LinearLayout
+        private val num = u.text("", 13, C.T3).apply { gravity = Gravity.END }
+        private val logo = u.logoView(56, 42)
+        private val name = u.text("", 16, C.T1, 500)
+        private val sub = u.text("", 13, C.T2)
+        private val bar = u.bar(0f, C.TRACK, C.T3, 3)
+        private val playingIcon = u.icon(R.drawable.ic_playing, 18, C.ACCENT)
+        private val favIcon = u.icon(R.drawable.ic_star, 20, C.T2)
+        private val favBtn = u.box {
+            addView(favIcon, u.fr(20, 20, Gravity.CENTER))
+            background = ripple()
+            layoutParams = ViewGroup.LayoutParams(u.p(48), u.p(48))
+        }
+        private var boundCh: Channel? = null
+        private var boundFrom: List<Channel>? = null
+        private var boundGroup: String = "all"
+
+        init {
+            root.addView(num, u.lin(40, WRAP, r = 8))
+            root.addView(logo, u.lin(56, 42, r = 12))
+            root.addView(u.col {
+                addView(name)
+                addView(sub)
+                addView(bar, u.lin(MATCH, 3, t = 4))
             }, u.lin(0, WRAP, 1f))
-            if (playing) addView(u.icon(R.drawable.ic_playing, 18, C.ACCENT), u.lin(18, 18, l = 8))
-            addView(iconButton(if (fav) R.drawable.ic_star_filled else R.drawable.ic_star, if (fav) "Убрать из избранного" else "В избранное", 20, if (fav) C.T1 else C.T2) { a.toggleFav(c) })
-            contentDescription = "${c.number}, ${c.name}" + if (p >= 0) ", сейчас: ${e!!.titles[p]}" else ""
-            setOnClickListener { a.tuneTo(c, from ?: list, groupId); closeSide() }
-            setOnLongClickListener { channelMenu(c); true }
+            root.addView(playingIcon, u.lin(18, 18, l = 8))
+            root.addView(favBtn)
+            favBtn.setOnClickListener { boundCh?.let { a.toggleFav(it) } }
+            root.setOnClickListener { boundCh?.let { a.tuneTo(it, boundFrom ?: list, boundGroup); closeSide() } }
+            root.setOnLongClickListener { val c = boundCh ?: return@setOnLongClickListener false; channelMenu(c); true }
+        }
+
+        fun bind(item: ListItem.ChannelItem, now: Long) {
+            val c = item.ch
+            boundCh = c
+            boundFrom = item.from
+            boundGroup = item.groupId
+            val e = a.epg.forChannel(c)
+            val p = e?.indexAt(now) ?: -1
+            val playing = a.cur?.key == c.key
+            val fav = a.isFav(c)
+            if (num.text.toString() != c.numStr) num.text = c.numStr
+            u.bindLogo(logo, c, 56, 42, 6)
+            name.text = item.name ?: c.name
+            val subStr = if (p >= 0) e!!.titles[p] else if (a.epg.byId.isNotEmpty()) "Нет телепрограммы" else c.group
+            if (sub.text.toString() != subStr) sub.text = subStr
+            sub.setTextColor(if (p >= 0) C.T2 else C.T3)
+            if (p >= 0) {
+                bar.visibility = View.VISIBLE
+                bar.setProgress((now - e!!.starts[p]).toFloat() / (e.stops[p] - e.starts[p]).coerceAtLeast(1), C.TRACK, if (playing) C.ACCENT else C.T3)
+            } else bar.visibility = View.GONE
+            playingIcon.visibility = if (playing) View.VISIBLE else View.GONE
+            favIcon.setImageResource(if (fav) R.drawable.ic_star_filled else R.drawable.ic_star)
+            favIcon.setColorFilter(if (fav) C.ACCENT_SOFT else C.T2)
+            favBtn.contentDescription = if (fav) "Убрать из избранного" else "В избранное"
+            root.contentDescription = "${c.number}, ${c.name}" + if (p >= 0) ", сейчас: ${e!!.titles[p]}" else ""
         }
     }
 
-    private fun listRow(i: Int): View {
-        if (searching) return searchRows().getOrNull(i)?.invoke() ?: View(a)
-        if (list.isEmpty()) return emptyListState()
-        return channelRow(list[i], groupId = group)
+    private inner class EmptyVH : RecyclerView.ViewHolder(
+        u.col {
+            u.pad(this, 24, 32, 24, 32)
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    ) {
+        private val icon = u.icon(R.drawable.ic_alert, 32, C.T2)
+        private val title = u.text("", 17, C.T1, 600, lines = 2)
+        private val text = u.text("", 15, C.T2, lines = 3)
+
+        init {
+            val col = itemView as LinearLayout
+            col.addView(icon, u.lin(32, 32))
+            col.addView(title, u.lin(t = 12))
+            col.addView(text, u.lin(t = 4))
+        }
+
+        fun bind(item: ListItem.EmptyItem) {
+            if (item.icon != 0) {
+                icon.visibility = View.VISIBLE
+                icon.setImageResource(item.icon)
+                (title.layoutParams as LinearLayout.LayoutParams).topMargin = u.p(12)
+            } else {
+                icon.visibility = View.GONE
+                (title.layoutParams as LinearLayout.LayoutParams).topMargin = 0
+            }
+            title.text = item.title
+            text.text = item.text
+        }
+    }
+
+    private inner class SectionVH : RecyclerView.ViewHolder(
+        u.row {
+            u.pad(this, 16, 16, 16, 6)
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    ) {
+        private val name = u.text("", 15, C.T1, 600)
+        private val meta = u.text("", 13, C.T3, lines = 2)
+        private val newTag = u.newTag(size = 10)
+
+        init {
+            val row = itemView as LinearLayout
+            row.addView(name, u.lin(r = 8))
+            row.addView(meta, u.lin(0, WRAP, 1f))
+            row.addView(newTag, u.lin(l = 6))
+        }
+
+        fun bind(item: ListItem.SectionItem) {
+            name.text = item.name
+            meta.text = item.meta
+            newTag.visibility = if (item.showNew) View.VISIBLE else View.GONE
+        }
+    }
+
+    private inner class SearchItemVH : RecyclerView.ViewHolder(
+        u.row {
+            background = ripple()
+            minimumHeight = u.p(56)
+            u.pad(this, 16, 6, 16, 6)
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    ) {
+        private val root = itemView as LinearLayout
+        private val timeText = u.text("", 13, C.T2)
+        private val typeIcon = u.icon(R.drawable.ic_folder, 20, C.T2)
+        private val title = u.text("", 15, C.T1)
+        private val sub = u.text("", 13, C.T2)
+        private val recIcon = u.icon(R.drawable.ic_history, 18, C.T2)
+        private var boundFound: Found? = null
+
+        init {
+            val left = u.box {
+                addView(timeText, u.fr(WRAP, WRAP, Gravity.CENTER_VERTICAL))
+                addView(typeIcon, u.fr(20, 20, Gravity.CENTER_VERTICAL))
+            }
+            root.addView(left, u.lin(48, WRAP, r = 8))
+            root.addView(u.col {
+                addView(title)
+                addView(sub)
+            }, u.lin(0, WRAP, 1f))
+            root.addView(recIcon, u.lin(18, 18, l = 8))
+            root.setOnClickListener {
+                val f = boundFound ?: return@setOnClickListener
+                val now = System.currentTimeMillis()
+                hideKeyboard(searchField)
+                a.resultChoose(f)
+                if (f.type != "prog" || f.rec || f.start <= now) closeSearch()
+            }
+            root.setOnLongClickListener {
+                val ch = boundFound?.ch ?: return@setOnLongClickListener false
+                channelMenu(ch)
+                true
+            }
+        }
+
+        fun bind(item: ListItem.SearchItem, now: Long) {
+            val f = item.found
+            boundFound = f
+            if (f.type == "prog") {
+                timeText.visibility = View.VISIBLE
+                typeIcon.visibility = View.GONE
+                timeText.text = clock(f.start)
+            } else {
+                timeText.visibility = View.GONE
+                typeIcon.visibility = View.VISIBLE
+                typeIcon.setImageResource(if (f.type == "group") R.drawable.ic_folder else R.drawable.ic_list)
+            }
+            title.text = hl(f.title.ifEmpty { "Без названия" })
+            val subStr = when (f.type) {
+                "prog" -> f.ch!!.name + " · " + when {
+                    f.start <= now && f.stop > now -> "идёт сейчас, до " + clock(f.stop)
+                    f.rec -> "запись есть"
+                    else -> dayTab(f.start, now).lowercase()
+                }
+                "group" -> chCount(a.menu.firstOrNull { it.id == f.id }?.list?.size ?: 0)
+                else -> if (f.id == Repo.activeId) "Активный" else ""
+            }
+            if (subStr.isNotEmpty()) {
+                sub.visibility = View.VISIBLE
+                sub.text = subStr
+            } else sub.visibility = View.GONE
+            recIcon.visibility = if (f.rec) View.VISIBLE else View.GONE
+            root.contentDescription = f.title
+        }
+    }
+
+    private fun renderList() {
+        val items = if (searching) buildSearchItems() else if (list.isEmpty()) {
+            val (icon, t, x) = when (group) {
+                "fav" -> Triple(R.drawable.ic_star, "В избранном пока пусто", "Нажмите звезду в строке канала, чтобы добавить его сюда.")
+                "recent" -> Triple(R.drawable.ic_history, "Здесь появятся каналы, которые вы смотрели", "Последние 7 дней, до 20 каналов.")
+                else -> Triple(R.drawable.ic_alert, "В плейлисте нет каналов", "Ссылка открылась, но в файле нет ни одного канала. Проверьте ссылку у провайдера.")
+            }
+            listOf(ListItem.EmptyItem(icon, t, x))
+        } else list.map { ListItem.ChannelItem(it, null, null, group) }
+        listAdapter.submit(items)
     }
 
     private fun channelMenu(c: Channel) {
@@ -420,6 +624,7 @@ class TouchUi(private val a: MainActivity) {
             PopItem(if (fav) "Убрать из избранного" else "Добавить в избранное", if (fav) R.drawable.ic_star_filled else R.drawable.ic_star) { a.toggleFav(c) })
         if (a.epg.forChannel(c) != null) items += PopItem("Программа канала", R.drawable.ic_guide) { showProgramme(c, 0) }
         if (tablet && a.epg.byId.isNotEmpty()) items += PopItem("Найти в сетке телепрограммы", R.drawable.ic_grid) { openGrid(c) }
+        if (a.cur?.key == c.key) items += PopItem("Параметры потока", R.drawable.ic_frame) { a.openStreamOptions() }
         a.openPop(c.name + " · " + c.number, items, 0, 0)
     }
 
@@ -438,7 +643,7 @@ class TouchUi(private val a: MainActivity) {
 
     private fun closeSearch() {
         searching = false
-        a.query = ""; a.found = emptyList() // истории запросов нет
+        a.query = ""; a.runSearch() // истории запросов нет; отменяет отложенный поиск
         hideKeyboard(searchField)
         searchField.clearFocus()
         searchBar.visibility = View.GONE
@@ -458,46 +663,21 @@ class TouchUi(private val a: MainActivity) {
         }
     }
 
-    /** Результаты поиска по разделам: заголовки и строки. */
-    private fun searchRows(): List<() -> View> {
-        val out = ArrayList<() -> View>()
+    /** Результаты поиска по разделам: плоский снимок элементов для RecyclerView. */
+    private fun buildSearchItems(): List<ListItem> {
+        val out = ArrayList<ListItem>()
         if (a.query.isBlank()) return out
         if (a.found.isEmpty() && a.foundSections.none { it.status.isNotEmpty() }) {
-            out += { u.col { u.pad(this, 24, 32, 24, 0)
-                addView(u.text("Ничего не нашлось", 17, C.T1, 600))
-                addView(u.text("Попробуйте короче или наберите номер канала цифрами.", 15, C.T2, lines = 2), u.lin(t = 4)) } }
+            out += ListItem.EmptyItem(0, "Ничего не нашлось", "Попробуйте короче или наберите номер канала цифрами.")
             return out
         }
-        val now = System.currentTimeMillis()
         for (s in a.foundSections) {
-            out += { u.row { u.pad(this, 16, 16, 16, 6)
-                addView(u.text(s.name, 15, C.T1, 600), u.lin(r = 8))
-                addView(u.text(if (s.status.isNotEmpty()) s.status else listOf(s.note, if (s.count > 0) s.count.toString() else "не найдено").filter { it.isNotEmpty() }.joinToString(" · "), 13, C.T3, lines = 2), u.lin(0, WRAP, 1f))
-                if (s.isNew.isNotEmpty() && s.count > 0 && !Repo.prefs.seen(s.isNew)) addView(u.newTag(size = 10), u.lin(l = 6)) } }
+            val meta = if (s.status.isNotEmpty()) s.status else listOf(s.note, if (s.count > 0) s.count.toString() else "не найдено").filter { it.isNotEmpty() }.joinToString(" · ")
+            out += ListItem.SectionItem(s.name, meta, s.isNew.isNotEmpty() && s.count > 0 && !Repo.prefs.seen(s.isNew))
             for (i in s.from until s.from + s.count) {
                 val f = a.found[i]
-                out += {
-                    if (f.type == "ch") channelRow(f.ch!!, hl(f.ch.name), a.playlist.channels)
-                    else u.row {
-                        background = ripple()
-                        minimumHeight = u.p(56)
-                        u.pad(this, 16, 6, 16, 6)
-                        addView(if (f.type == "prog") u.text(clock(f.start), 13, C.T2) else u.icon(if (f.type == "group") R.drawable.ic_folder else R.drawable.ic_list, 20, C.T2), u.lin(48, WRAP, r = 8))
-                        addView(u.col {
-                            addView(u.text(hl(f.title.ifEmpty { "Без названия" }), 15, C.T1))
-                            val sub = when (f.type) {
-                                "prog" -> f.ch!!.name + " · " + when { f.start <= now && f.stop > now -> "идёт сейчас, до " + clock(f.stop); f.rec -> "запись есть"; else -> dayTab(f.start, now).lowercase() }
-                                "group" -> chCount(a.menu.firstOrNull { it.id == f.id }?.list?.size ?: 0)
-                                else -> if (f.id == Repo.activeId) "Активный" else ""
-                            }
-                            if (sub.isNotEmpty()) addView(u.text(sub, 13, C.T2))
-                        }, u.lin(0, WRAP, 1f))
-                        if (f.rec) addView(u.icon(R.drawable.ic_history, 18, C.T2), u.lin(18, 18, l = 8))
-                        contentDescription = f.title
-                        setOnClickListener { hideKeyboard(searchField); a.resultChoose(f); if (f.type != "prog" || f.rec || f.start <= now) closeSearch() }
-                        if (f.ch != null) setOnLongClickListener { channelMenu(f.ch); true }
-                    }
-                }
+                if (f.type == "ch") out += ListItem.ChannelItem(f.ch!!, hl(f.ch.name), a.playlist.channels, "all")
+                else out += ListItem.SearchItem(f)
             }
         }
         h.postDelayed({ Repo.prefs.markSeen("progsearch") }, 4000)
@@ -508,12 +688,158 @@ class TouchUi(private val a: MainActivity) {
 
     // ---------------------------------------------------------------- программа
 
+    private sealed class ProgItem {
+        class Empty(val title: String, val text: String) : ProgItem()
+        class Entry(val prog: Prog, val ch: Channel?) : ProgItem()
+        object Footer : ProgItem()
+    }
+
+    private inner class ProgListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private var items: List<ProgItem> = emptyList()
+
+        @SuppressLint("NotifyDataSetChanged")
+        fun submit(newItems: List<ProgItem>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun getItemViewType(position: Int): Int = when (items[position]) {
+            is ProgItem.Empty -> 0
+            is ProgItem.Entry -> 1
+            ProgItem.Footer -> 2
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
+            0 -> ProgEmptyVH()
+            1 -> ProgVH()
+            else -> ProgFooterVH()
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            when (val item = items[position]) {
+                is ProgItem.Empty -> (holder as ProgEmptyVH).bind(item)
+                is ProgItem.Entry -> (holder as ProgVH).bind(item, System.currentTimeMillis())
+                ProgItem.Footer -> Unit
+            }
+        }
+    }
+
+    private inner class ProgEmptyVH : RecyclerView.ViewHolder(
+        u.col {
+            u.pad(this, 16, 24, 16, 24)
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    ) {
+        private val title = u.text("", 17, C.T1, 600, lines = 2)
+        private val text = u.text("", 15, C.T2, lines = 2)
+
+        init {
+            val col = itemView as LinearLayout
+            col.addView(title)
+            col.addView(text, u.lin(t = 4))
+        }
+
+        fun bind(item: ProgItem.Empty) {
+            title.text = item.title
+            if (item.text.isNotEmpty()) { text.visibility = View.VISIBLE; text.text = item.text }
+            else text.visibility = View.GONE
+        }
+    }
+
+    private inner class ProgVH : RecyclerView.ViewHolder(
+        u.row(Gravity.CENTER_VERTICAL) {
+            background = ripple()
+            minimumHeight = u.p(52)
+            u.pad(this, 16, 6, 16, 6)
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    ) {
+        private val root = itemView as LinearLayout
+        private val time = u.text("", 13, C.T2)
+        private val title = u.text("", 15, C.T1, 400)
+        private val bar = u.bar(0f, C.TRACK, C.ACCENT, 3)
+        private val desc = u.text("", 13, C.T2, lines = 3)
+        private val liveBadge = u.row {
+            addView(View(a).apply { background = u.rect(C.ACCENT, 4) }, u.lin(8, 8, r = 4))
+            addView(u.text("Эфир", 12, C.ACCENT, 600))
+        }
+        private val archIcon = u.icon(R.drawable.ic_history, 18, C.T2)
+        private var boundProg: Prog? = null
+        private var boundCh: Channel? = null
+
+        init {
+            root.addView(time, u.lin(48, WRAP, r = 12))
+            root.addView(u.col {
+                addView(title)
+                addView(bar, u.lin(MATCH, 3, t = 4))
+                addView(desc, u.lin(t = 4))
+            }, u.lin(0, WRAP, 1f))
+            root.addView(liveBadge, u.lin(l = 8))
+            root.addView(archIcon, u.lin(18, 18, l = 8))
+            root.setOnClickListener { val p = boundProg; val ch = boundCh; if (p != null && ch != null) a.chooseProgramme(p, ch) }
+        }
+
+        fun bind(item: ProgItem.Entry, now: Long) {
+            val p = item.prog
+            boundProg = p
+            boundCh = item.ch
+            val isNow = p.start <= now && p.stop > now
+            val past = p.stop <= now
+            val tm = clock(p.start)
+            if (time.text.toString() != tm) time.text = tm
+            if (title.text.toString() != p.title) title.text = p.title
+            title.setTextColor(if (past) C.T2 else C.T1)
+            title.typeface = u.font(if (isNow) 500 else 400)
+            if (isNow) {
+                bar.visibility = View.VISIBLE
+                bar.setProgress((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1), C.TRACK, C.ACCENT)
+            } else bar.visibility = View.GONE
+            if (isNow && p.desc.isNotEmpty()) {
+                desc.visibility = View.VISIBLE
+                if (desc.text.toString() != p.desc) desc.text = p.desc
+            } else desc.visibility = View.GONE
+            liveBadge.visibility = if (isNow) View.VISIBLE else View.GONE
+            archIcon.visibility = if (!isNow && past && p.arch) View.VISIBLE else View.GONE
+            root.contentDescription = "$tm, ${p.title}"
+        }
+    }
+
+    private inner class ProgFooterVH : RecyclerView.ViewHolder(
+        u.text("Прошедшие передачи с часами — можно смотреть в записи.", 12, C.T3, lines = 2).apply {
+            u.pad(this, 16, 12, 16, 16)
+            layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+        }
+    )
+
+    private fun submitProg(ch: Channel?) {
+        val items = if (a.prog.isEmpty()) {
+            listOf(
+                ProgItem.Empty(
+                    if (a.epgLoading) a.epgStatus.ifEmpty { "Загружаю программу…" } else "Для этого канала телепрограммы нет",
+                    if (a.epgLoading) "" else "Провайдер не передаёт расписание. Канал можно смотреть.",
+                )
+            )
+        } else {
+            val out = ArrayList<ProgItem>(a.prog.size + 1)
+            for (p in a.prog) out += ProgItem.Entry(p, ch)
+            out += ProgItem.Footer
+            out
+        }
+        progAdapter.submit(items)
+    }
+
     fun showProgramme(ch: Channel, start: Long) {
         if (searching) closeSearch()
         progCh = ch
         epgTab = true
         layout()
-        if (start > 0) { a.loadProg(ch, dayStart(start)); progAdapter.update(a.prog.size); a.prog.indexOfFirst { it.start == start }.takeIf { it >= 0 }?.let { progView.scrollToPosition(it) } }
+        if (start > 0) {
+            a.loadProg(ch, dayStart(start))
+            renderProg()
+            a.prog.indexOfFirst { it.start == start }.takeIf { it >= 0 }?.let { progView.scrollToPosition(it) }
+        }
     }
 
     private fun renderProg() {
@@ -528,37 +854,8 @@ class TouchUi(private val a: MainActivity) {
         progDays.removeAllViews()
         val now = System.currentTimeMillis()
         a.days.forEach { d -> progDays.addView(chip(dayTab(d, now), "", d == a.day) { a.loadProg(ch, d); renderProg() }) }
-        progAdapter.update(if (a.prog.isEmpty()) 1 else a.prog.size + 1)
+        submitProg(ch)
         if (a.day == dayStart(now)) progView.scrollToPosition((a.pi - 1).coerceAtLeast(0))
-    }
-
-    private fun progRow(i: Int): View {
-        val ch = progCh ?: a.cur
-        if (a.prog.isEmpty()) return u.col {
-            u.pad(this, 16, 24, 16, 24)
-            addView(u.text(if (a.epgLoading) a.epgStatus.ifEmpty { "Загружаю программу…" } else "Для этого канала телепрограммы нет", 17, C.T1, 600, lines = 2))
-            if (!a.epgLoading) addView(u.text("Провайдер не передаёт расписание. Канал можно смотреть.", 15, C.T2, lines = 2), u.lin(t = 4))
-        }
-        if (i == a.prog.size) return u.text("Прошедшие передачи с часами — можно смотреть в записи.", 12, C.T3, lines = 2).apply { u.pad(this, 16, 12, 16, 16) }
-        val p = a.prog[i]
-        val now = System.currentTimeMillis()
-        val isNow = p.start <= now && p.stop > now
-        val past = p.stop <= now
-        return u.row(Gravity.CENTER_VERTICAL) {
-            background = ripple()
-            minimumHeight = u.p(52)
-            u.pad(this, 16, 6, 16, 6)
-            addView(u.text(clock(p.start), 13, C.T2), u.lin(48, WRAP, r = 12))
-            addView(u.col {
-                addView(u.text(p.title, 15, if (past) C.T2 else C.T1, if (isNow) 500 else 400))
-                if (isNow) addView(u.bar((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1), C.TRACK, C.ACCENT, 3), u.lin(MATCH, 3, t = 4))
-                if (isNow && p.desc.isNotEmpty()) addView(u.text(p.desc, 13, C.T2, lines = 3), u.lin(t = 4))
-            }, u.lin(0, WRAP, 1f))
-            if (isNow) addView(u.row { addView(View(a).apply { background = u.rect(C.ACCENT, 4) }, u.lin(8, 8, r = 4)); addView(u.text("Эфир", 12, C.ACCENT, 600)) }, u.lin(l = 8))
-            else if (past && p.arch) addView(u.icon(R.drawable.ic_history, 18, C.T2), u.lin(18, 18, l = 8))
-            contentDescription = clock(p.start) + ", " + p.title
-            setOnClickListener { ch?.let { a.chooseProgramme(p, it) } }
-        }
     }
 
     // ---------------------------------------------------------------- видео: касание показывает инфо и панель
@@ -602,9 +899,10 @@ class TouchUi(private val a: MainActivity) {
                     addView(iconButton(R.drawable.ic_chevron_down, "Пред.") { a.zap(-1) })
                     addView(iconButton(R.drawable.ic_chevron_up, "След.") { a.zap(1) })
                     val fav = a.isFav(ch)
-                    addView(iconButton(if (fav) R.drawable.ic_star_filled else R.drawable.ic_star, if (fav) "Убрать из избранного" else "В избранное", color = if (fav) C.PAPER else C.T1) { a.toggleFav(ch); showOverlay() })
+                    addView(iconButton(if (fav) R.drawable.ic_star_filled else R.drawable.ic_star, if (fav) "Убрать из избранного" else "В избранное", color = if (fav) C.ACCENT_SOFT else C.T1) { a.toggleFav(ch); showOverlay() })
                 }
                 addView(View(a), u.lin(0, 1, 1f))
+                addView(iconButton(R.drawable.ic_frame, "Параметры потока") { hideOverlay(); a.openStreamOptions() })
                 val full = !portrait && !tablet
                 addView(iconButton(if (full) R.drawable.ic_exit_fs else R.drawable.ic_fullscreen, if (full) "Выйти из полноэкранного режима" else "На весь экран") { toggleFull() })
             }, u.lin(MATCH, 48))
@@ -621,7 +919,7 @@ class TouchUi(private val a: MainActivity) {
         val len = a.archLength().coerceAtLeast(1)
         val pos = a.position().coerceAtMost(len)
         val label = u.text("", 12, C.T1, 600)
-        val bar = u.bar(pos.toFloat() / len, C.TRACK, C.PAPER, 4)
+        val bar = u.bar(pos.toFloat() / len, C.TRACK, C.ACCENT, 4)
         return u.box {
             addView(label, u.fr(WRAP, WRAP))
             addView(u.row {
@@ -651,16 +949,20 @@ class TouchUi(private val a: MainActivity) {
     /** Горизонтально на телефоне: список каналов поверх видео по кнопке «Каналы». */
     private fun openSide() {
         hideOverlay()
-        sidePanel.removeAllViews()
-        val rv = RecyclerView(a).apply {
+        val adapter = sideAdapter ?: ChannelListAdapter().also { sideAdapter = it }
+        val rv = sideRv ?: RecyclerView(a).apply {
             setBackgroundColor(C.BG)
             layoutManager = LinearLayoutManager(a)
             itemAnimator = null
-            adapter = RowsAdapter({ i -> channelRow(list[i], groupId = group) }, list.size)
-            scrollToPosition(list.indexOfFirst { it.key == a.cur?.key }.coerceAtLeast(0))
+            this.adapter = adapter
             isClickable = true
+        }.also {
+            sideRv = it
+            sidePanel.removeAllViews()
+            sidePanel.addView(it, u.fr(360, MATCH))
         }
-        sidePanel.addView(rv, u.fr(360, MATCH))
+        adapter.submit(list.map { ListItem.ChannelItem(it, null, list, group) })
+        rv.scrollToPosition(list.indexOfFirst { it.key == a.cur?.key }.coerceAtLeast(0))
         sidePanel.visibility = View.VISIBLE
     }
 
@@ -668,64 +970,221 @@ class TouchUi(private val a: MainActivity) {
 
     // ---------------------------------------------------------------- сетка на планшете (SPEC 3.4)
 
+    private class TabletCellHolder(
+        val col: LinearLayout,
+        val title: TextView,
+        val time: TextView,
+        val bgPast: Drawable,
+        val bgNow: Drawable,
+        val bgNorm: Drawable,
+        var lastW: Int = -1,
+        var lastL: Int = -1,
+        var boundCh: Channel? = null,
+        var boundProg: Programme? = null,
+        var boundArch: Boolean = false,
+    )
+
+    private class GridRowVH(
+        root: LinearLayout,
+        val num: TextView,
+        val name: TextView,
+        val hScroll: SyncHScroll,
+        val track: FrameLayout,
+        val nowLine: View,
+        val cellPool: ArrayList<TabletCellHolder>,
+        var boundCh: Channel? = null,
+    ) : RecyclerView.ViewHolder(root)
+
     private fun openGrid(focus: Channel?) {
         if (!tablet) return
         val now = System.currentTimeMillis()
         val t0 = now - now % (30 * MIN) - 60 * MIN
         val t1 = t0 + 12 * 60 * MIN
         val perMin = 4f // dp в минуту
-        val rows = (a.listOf(group) ?: a.playlist.channels).take(60)
+        val rows = a.listOf(group) ?: a.playlist.channels
+        val nowX = ((now - t0) / MIN * perMin).toInt()
+        val timeW = ((t1 - t0) / MIN * perMin).toInt()
         h.postDelayed({ Repo.prefs.markSeen("grid") }, 4000)
         gridLayer.removeAllViews()
-        val names = u.col()
-        val cells = u.box()
-        val scale = u.box()
-        var t = t0
-        while (t < t1) { scale.addView(u.text(clock(t), 12, C.T3, 500), u.fr(WRAP, WRAP, l = ((t - t0) / MIN * perMin).toInt(), t = 8)); t += 30 * MIN }
-        rows.forEachIndexed { r, c ->
-            names.addView(u.row {
-                u.pad(this, 8, 0, 8, 0)
-                addView(u.text(c.number.toString(), 12, C.T3).apply { gravity = Gravity.END }, u.lin(28, WRAP, r = 8))
-                addView(u.text(c.name, 14, if (a.cur?.key == c.key) C.ACCENT else C.T1, 500), u.lin(0, WRAP, 1f))
-                foreground = android.graphics.drawable.ColorDrawable(0); background = ripple()
-                setOnClickListener { gridLayer.visibility = View.GONE; a.tuneTo(c, rows, group) }
-            }, u.lin(MATCH, 64))
-            val e = a.epg.forChannel(c)
-            if (e == null) cells.addView(u.text("Нет телепрограммы — канал можно смотреть, расписания нет", 13, C.T3).apply { background = u.rect(0, 6, C.S1, 1); u.pad(this, 10, 8, 10, 0) },
-                u.fr(((t1 - t0) / MIN * perMin).toInt() - 4, 56, t = r * 64 + 4))
-            else {
-                var k = e.firstEndingAfter(t0)
-                while (k < e.size && e.starts[k] < t1) {
-                    val s = maxOf(e.starts[k], t0); val en = minOf(e.stops[k], t1)
-                    val w = ((en - s) / MIN * perMin).toInt() - 4
-                    val isNow = e.starts[k] <= now && e.stops[k] > now
-                    val past = e.stops[k] <= now
-                    val arch = past && c.hasArchive && e.starts[k] >= now - c.catchupDays * DAY
-                    val prog = Programme(e.starts[k], e.stops[k], e.titles[k])
-                    if (w > 4) cells.addView(u.col {
-                        background = if (past) u.rect(0, 6, C.S1, 1) else u.rect(if (isNow) C.S2 else C.S1, 6)
-                        u.pad(this, 10, 8, 10, 0)
-                        if (w >= 115) { addView(u.text((if (e.starts[k] < t0) "← " else "") + prog.title, 13, if (past) C.T2 else C.T1)); addView(u.text(clock(prog.start) + "–" + clock(prog.stop), 12, C.T3)) }
-                        else if (w >= 80) addView(u.text("до " + clock(prog.stop), 12, C.T3))
-                        contentDescription = prog.title
-                        setOnClickListener {
-                            gridLayer.visibility = View.GONE
-                            if (arch) a.play(c, prog) else a.tuneTo(c, rows, group)
-                        }
-                    }, u.fr(w, 56, l = ((s - t0) / MIN * perMin).toInt(), t = r * 64 + 4))
-                    k++
-                }
+
+        var gridScrollX = u.p(maxOf(0, nowX - 120))
+        var syncingScroll = false
+        lateinit var scaleScroll: SyncHScroll
+        lateinit var gridRv: RecyclerView
+
+        fun syncAllHScroll(x: Int, source: SyncHScroll) {
+            if (syncingScroll) return
+            syncingScroll = true
+            gridScrollX = x
+            if (scaleScroll !== source && scaleScroll.scrollX != x) scaleScroll.scrollTo(x, 0)
+            for (i in 0 until gridRv.childCount) {
+                val vh = gridRv.getChildViewHolder(gridRv.getChildAt(i)) as? GridRowVH ?: continue
+                if (vh.hScroll !== source && vh.hScroll.scrollX != x) vh.hScroll.scrollTo(x, 0)
+            }
+            syncingScroll = false
+        }
+
+        fun createCell(track: FrameLayout, nowLine: View): TabletCellHolder {
+            val title = u.text("", 13, C.T1)
+            val time = u.text("", 12, C.T3)
+            val col = u.col {
+                u.pad(this, 10, 8, 10, 0)
+                addView(title)
+                addView(time)
+            }
+            val holder = TabletCellHolder(
+                col = col, title = title, time = time,
+                bgPast = u.rect(0, 8, C.S2, 1), bgNow = u.rect(C.S2, 8, C.LINE_CTL, 1), bgNorm = u.rect(C.S1, 8, C.LINE, 1),
+            )
+            col.setOnClickListener {
+                gridLayer.visibility = View.GONE
+                val ch = holder.boundCh ?: return@setOnClickListener
+                val pr = holder.boundProg
+                if (holder.boundArch && pr != null) a.play(ch, pr) else a.tuneTo(ch, rows, group)
+            }
+            track.addView(col, u.fr(100, 56, l = 0, t = 4))
+            nowLine.bringToFront()
+            return holder
+        }
+
+        fun placeCell(hld: TabletCellHolder, w: Int, left: Int) {
+            val wPx = u.p(w)
+            val lPx = u.p(left)
+            if (hld.lastW != wPx || hld.lastL != lPx) {
+                val lp = hld.col.layoutParams as FrameLayout.LayoutParams
+                lp.width = wPx
+                lp.leftMargin = lPx
+                hld.col.layoutParams = lp
+                hld.lastW = wPx; hld.lastL = lPx
             }
         }
-        val nowX = ((now - t0) / MIN * perMin).toInt()
-        cells.addView(View(a).apply { setBackgroundColor(C.ACCENT) }, u.fr(2, rows.size * 64, l = nowX))
-        val timeW = ((t1 - t0) / MIN * perMin).toInt()
-        val hs = HorizontalScrollView(a).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(u.col { addView(scale, u.lin(timeW, 32)); addView(cells, u.lin(timeW, rows.size * 64)) })
-            post { scrollTo(u.p(maxOf(0, nowX - 120)), 0) }
+
+        val scale = u.box()
+        var t = t0
+        while (t < t1) {
+            scale.addView(u.text(clock(t), 12, C.T3, 500), u.fr(WRAP, WRAP, l = ((t - t0) / MIN * perMin).toInt(), t = 8))
+            t += 30 * MIN
         }
-        val body = ScrollView(a).apply { addView(u.row(Gravity.TOP) { addView(u.col { addView(View(a), u.lin(MATCH, 32)); addView(names) }, u.lin(200, WRAP)); addView(hs, u.lin(0, WRAP, 1f)) }) }
+        scaleScroll = SyncHScroll(a).apply {
+            addView(scale, FrameLayout.LayoutParams(u.p(timeW), u.p(32)))
+            onScrollX = { x -> syncAllHScroll(x, this) }
+        }
+
+        val gridAdapter = object : RecyclerView.Adapter<GridRowVH>() {
+            override fun getItemCount(): Int = rows.size
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GridRowVH {
+                val num = u.text("", 12, C.T3).apply { gravity = Gravity.END }
+                val name = u.text("", 14, C.T1, 500)
+                val nameBox = u.row {
+                    u.pad(this, 8, 0, 8, 0)
+                    background = ripple()
+                    addView(num, u.lin(38, WRAP, r = 8))
+                    addView(name, u.lin(0, WRAP, 1f))
+                }
+                val track = u.box()
+                val nowLine = View(a).apply { setBackgroundColor(C.ACCENT) }
+                track.addView(nowLine, u.fr(2, 64, l = nowX))
+                val hScroll = SyncHScroll(a).apply {
+                    addView(track, FrameLayout.LayoutParams(u.p(timeW), u.p(64)))
+                }
+                hScroll.onScrollX = { x -> syncAllHScroll(x, hScroll) }
+                val root = u.row {
+                    layoutParams = RecyclerView.LayoutParams(MATCH, u.p(64))
+                    addView(nameBox, u.lin(200, MATCH))
+                    addView(hScroll, u.lin(0, MATCH, 1f))
+                }
+                val vh = GridRowVH(root, num, name, hScroll, track, nowLine, ArrayList())
+                nameBox.setOnClickListener {
+                    gridLayer.visibility = View.GONE
+                    vh.boundCh?.let { a.tuneTo(it, rows, group) }
+                }
+                return vh
+            }
+
+            override fun onBindViewHolder(holder: GridRowVH, position: Int) {
+                val c = rows[position]
+                holder.boundCh = c
+                if (holder.num.text.toString() != c.numStr) holder.num.text = c.numStr
+                if (holder.name.text.toString() != c.name) holder.name.text = c.name
+                holder.name.setTextColor(if (a.cur?.key == c.key) C.ACCENT else C.T1)
+
+                val e = a.epg.forChannel(c)
+                var used = 0
+                if (e == null) {
+                    val hld = if (used < holder.cellPool.size) holder.cellPool[used] else createCell(holder.track, holder.nowLine).also { holder.cellPool += it }
+                    used++
+                    hld.col.visibility = View.VISIBLE
+                    hld.col.background = hld.bgPast
+                    placeCell(hld, timeW - 4, 0)
+                    hld.title.visibility = View.VISIBLE
+                    val noEpg = "Нет телепрограммы — канал можно смотреть, расписания нет"
+                    if (hld.title.text.toString() != noEpg) hld.title.text = noEpg
+                    hld.title.setTextColor(C.T3)
+                    hld.time.visibility = View.GONE
+                    hld.col.contentDescription = "Нет телепрограммы"
+                    hld.boundCh = c; hld.boundProg = null; hld.boundArch = false
+                } else {
+                    var k = e.firstEndingAfter(t0)
+                    while (k < e.size && e.starts[k] < t1) {
+                        val s = maxOf(e.starts[k], t0)
+                        val en = minOf(e.stops[k], t1)
+                        val w = ((en - s) / MIN * perMin).toInt() - 4
+                        if (w > 4) {
+                            val hld = if (used < holder.cellPool.size) holder.cellPool[used] else createCell(holder.track, holder.nowLine).also { holder.cellPool += it }
+                            used++
+                            val isNow = e.starts[k] <= now && e.stops[k] > now
+                            val past = e.stops[k] <= now
+                            val arch = past && c.hasArchive && e.starts[k] >= now - c.catchupDays * DAY
+                            val progTitle = e.titles[k]
+                            hld.col.visibility = View.VISIBLE
+                            hld.col.background = if (past) hld.bgPast else if (isNow) hld.bgNow else hld.bgNorm
+                            placeCell(hld, w, ((s - t0) / MIN * perMin).toInt())
+                            when {
+                                w >= 115 -> {
+                                    hld.title.visibility = View.VISIBLE
+                                    val tStr = (if (e.starts[k] < t0) "← " else "") + progTitle
+                                    if (hld.title.text.toString() != tStr) hld.title.text = tStr
+                                    hld.title.setTextColor(if (past) C.T2 else C.T1)
+                                    hld.time.visibility = View.VISIBLE
+                                    val tm = clock(e.starts[k]) + "–" + clock(e.stops[k])
+                                    if (hld.time.text.toString() != tm) hld.time.text = tm
+                                }
+                                w >= 80 -> {
+                                    hld.title.visibility = View.GONE
+                                    hld.time.visibility = View.VISIBLE
+                                    val tm = "до " + clock(e.stops[k])
+                                    if (hld.time.text.toString() != tm) hld.time.text = tm
+                                }
+                                else -> {
+                                    hld.title.visibility = View.GONE
+                                    hld.time.visibility = View.GONE
+                                }
+                            }
+                            hld.col.contentDescription = progTitle
+                            hld.boundCh = c
+                            hld.boundProg = Programme(e.starts[k], e.stops[k], progTitle)
+                            hld.boundArch = arch
+                        }
+                        k++
+                    }
+                }
+                for (uIdx in used until holder.cellPool.size) holder.cellPool[uIdx].col.visibility = View.GONE
+                if (holder.hScroll.scrollX != gridScrollX) holder.hScroll.scrollTo(gridScrollX, 0)
+            }
+
+            override fun onViewAttachedToWindow(holder: GridRowVH) {
+                super.onViewAttachedToWindow(holder)
+                holder.hScroll.post { if (holder.hScroll.scrollX != gridScrollX) holder.hScroll.scrollTo(gridScrollX, 0) }
+            }
+        }
+
+        gridRv = RecyclerView(a).apply {
+            layoutManager = LinearLayoutManager(a)
+            adapter = gridAdapter
+            itemAnimator = null
+        }
+
         gridLayer.addView(u.col {
             addView(u.row {
                 u.pad(this, 8, 0, 16, 0)
@@ -735,11 +1194,19 @@ class TouchUi(private val a: MainActivity) {
                 addView(View(a), u.lin(0, 1, 1f))
                 addView(u.text(a.menuTitle(group), 14, C.T2))
             }, u.lin(MATCH, 56))
-            addView(body, u.lin(MATCH, 0, 1f))
+            addView(u.row {
+                addView(View(a), u.lin(200, 32))
+                addView(scaleScroll, u.lin(0, 32, 1f))
+            }, u.lin(MATCH, 32))
+            addView(gridRv, u.lin(MATCH, 0, 1f))
         }, u.fr(MATCH, MATCH))
         gridLayer.visibility = View.VISIBLE
+        scaleScroll.post {
+            scaleScroll.scrollTo(gridScrollX, 0)
+            syncAllHScroll(gridScrollX, scaleScroll)
+        }
         val row = rows.indexOfFirst { it.key == focus?.key }
-        if (row > 3) body.post { body.scrollTo(0, u.p((row - 3) * 64)) }
+        if (row > 3) gridRv.scrollToPosition((row - 3).coerceAtLeast(0))
     }
 
     /** Системный «назад»: снимает поиск, сетку, список поверх видео, вкладку программы; иначе — выход. */

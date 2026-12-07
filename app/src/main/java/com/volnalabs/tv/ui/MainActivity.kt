@@ -1,9 +1,15 @@
 package com.volnalabs.tv.ui
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -11,16 +17,30 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C as MediaC
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.volnalabs.tv.R
@@ -31,12 +51,18 @@ import com.volnalabs.tv.data.Http
 import com.volnalabs.tv.data.LoadState
 import com.volnalabs.tv.data.Playlist
 import com.volnalabs.tv.data.Plugins
+import com.volnalabs.tv.data.Prefs
 import com.volnalabs.tv.data.Programme
 import com.volnalabs.tv.data.Repo
 import com.volnalabs.tv.data.Updater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** Пункт меню гида: раздел со списком каналов или действие (поиск, настройки). */
 class MenuItem(val id: String, val title: String, val icon: Int, val list: List<Channel> = emptyList(), val action: Boolean = false, val isNew: String = "")
@@ -91,9 +117,12 @@ class MainActivity : BaseActivity() {
     /** Состояние плеера: null, loading, buffer, error, denied, noimage. */
     var state: String? = null; internal set
     internal var stateCode = 0
+    internal var stateBtn = 0
     internal var muted = false
     private var retries = 0
+    private var pendingRetry = false
     private var forcedHls = false
+    private var forcedDash = false
     private var started = false
     private var trouble = false
     private var lastWarn = 0L
@@ -103,7 +132,39 @@ class MainActivity : BaseActivity() {
     internal var splashDone = false
     private val createdAt = SystemClock.uptimeMillis()
     private var playSeq = 0
+    private var lastUrl = ""
+    private var activeBufferMode = Prefs.BUFFER_STANDARD
+    private var videoNaturalAspect = 0f
+    private var clearTrackOverrides = false
+    private var resumeArchivePosMs = -1L
+    private var wasPausedBeforeStop = false
+    private var stallCount = 0
+    private var stallPosMs = -1L
+    private var stallSeq = 0
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     internal val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    private val extractorsFactory by lazy {
+        DefaultExtractorsFactory()
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
+            .setTsExtractorTimestampSearchBytes(2 * TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES)
+    }
+
+    private val loadErrorPolicy = object : DefaultLoadErrorHandlingPolicy(4) {
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val err = loadErrorInfo.exception
+            if (err is HttpDataSource.InvalidResponseCodeException &&
+                (err.responseCode == 401 || err.responseCode == 403 || err.responseCode == 404 || err.responseCode == 410)
+            ) return MediaC.TIME_UNSET
+            val base = super.getRetryDelayMsFor(loadErrorInfo)
+            if (base == MediaC.TIME_UNSET) return MediaC.TIME_UNSET
+            val exp = 1000L shl (loadErrorInfo.errorCount - 1).coerceIn(0, 3)
+            return minOf(exp, 5000L)
+        }
+    }
 
     override val toastOnTop: Boolean get() = tv && (zone == "play" || zone == "ctl")
 
@@ -137,22 +198,48 @@ class MainActivity : BaseActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+        registerNetworkCallback()
+        val rebuilt = rebuildPlayerIfNeeded()
         applyPlaybackPrefs()
-        if (cur != null && !player.isPlaying) cur?.let { start(it) }
+        if (cur != null && (rebuilt || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED)) {
+            if (arch != null) paused = wasPausedBeforeStop
+            cur?.let { start(it) }
+        } else if (cur != null && !paused && (state == "loading" || state == "buffer")) {
+            armStallWatchdog(playSeq)
+        }
         (Updater.state.value as? Updater.State.Ready)?.let { offerUpdate(it) }
         if (tv) t.renderZone()
     }
 
     override fun onStop() {
         visible = false
+        handler.removeCallbacks(ticker)
+        handler.removeCallbacks(retryTask)
+        handler.removeCallbacks(stallTask)
+        handler.removeCallbacks(zapTask)
+        handler.removeCallbacks(noImageCheck)
+        pendingRetry = false
+        unregisterNetworkCallback()
         if (!audio.isVolumeFixed) Repo.prefs.volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (arch != null) {
+            resumeArchivePosMs = player.currentPosition.coerceAtLeast(0L)
+            wasPausedBeforeStop = paused
+        } else {
+            resumeArchivePosMs = -1L
+            wasPausedBeforeStop = false
+        }
         player.stop()
+        player.clearMediaItems()
         super.onStop()
     }
 
     override fun onDestroy() {
+        unregisterNetworkCallback()
         Plugins.toastSink = null
         scope.cancel()
+        playerView.player = null
         player.release()
         super.onDestroy()
     }
@@ -165,11 +252,41 @@ class MainActivity : BaseActivity() {
     /** Возвращаем громкость и формат картинки такими, какими они были при прошлом просмотре. */
     internal fun applyPlaybackPrefs() {
         val prefs = Repo.prefs
-        playerView.resizeMode = if (prefs.fillScreen) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
+        applyAspectMode()
         val saved = prefs.volume
         if (prefs.rememberVolume && saved >= 0 && !audio.isVolumeFixed) runCatching {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, saved.coerceAtMost(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0)
         }
+    }
+
+    internal fun applyAspectMode() {
+        val mode = Repo.prefs.aspectMode
+        val frame = playerView.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
+        when (mode) {
+            Prefs.ASPECT_FILL -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                if (videoNaturalAspect > 0f) frame?.setAspectRatio(videoNaturalAspect)
+            }
+            Prefs.ASPECT_16_9 -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                frame?.setAspectRatio(16f / 9f)
+            }
+            Prefs.ASPECT_4_3 -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                frame?.setAspectRatio(4f / 3f)
+            }
+            else -> {
+                playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                if (videoNaturalAspect > 0f) frame?.setAspectRatio(videoNaturalAspect)
+            }
+        }
+    }
+
+    private fun aspectLabel(mode: String): String = when (mode) {
+        Prefs.ASPECT_FILL -> "Заполнить"
+        Prefs.ASPECT_16_9 -> "16:9"
+        Prefs.ASPECT_4_3 -> "4:3"
+        else -> "Вписать"
     }
 
     private var offered: String? = null
@@ -206,23 +323,83 @@ class MainActivity : BaseActivity() {
     }
 
     // ---------- плеер ----------
+    private fun isLowMemoryDevice(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        return am.isLowRamDevice || am.memoryClass <= 128
+    }
+
+    private fun createLoadControl(): DefaultLoadControl {
+        val lowRam = isLowMemoryDevice()
+        val large = Repo.prefs.bufferMode == Prefs.BUFFER_LARGE
+        val minMs: Int
+        val maxMs: Int
+        val playMs: Int
+        val rebufMs: Int
+        val backMs: Int
+        val targetBytes: Int
+        when {
+            large && !lowRam -> { minMs = 20_000; maxMs = 45_000; playMs = 2_500; rebufMs = 5_000; backMs = 10_000; targetBytes = 48 * 1024 * 1024 }
+            large && lowRam -> { minMs = 12_000; maxMs = 25_000; playMs = 2_000; rebufMs = 4_000; backMs = 4_000; targetBytes = 24 * 1024 * 1024 }
+            !large && lowRam -> { minMs = 6_000; maxMs = 15_000; playMs = 1_200; rebufMs = 2_500; backMs = 2_000; targetBytes = 16 * 1024 * 1024 }
+            else -> { minMs = 10_000; maxMs = 25_000; playMs = 1_500; rebufMs = 3_000; backMs = 5_000; targetBytes = 32 * 1024 * 1024 }
+        }
+        return DefaultLoadControl.Builder()
+            .setBufferDurationsMs(minMs, maxMs, playMs, rebufMs)
+            .setBackBuffer(backMs, false)
+            .setTargetBufferBytes(targetBytes)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+    }
+
     private fun setupPlayer() {
-        val loadControl = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_500, 3_000).build()
-        player = ExoPlayer.Builder(this).setLoadControl(loadControl).build()
+        activeBufferMode = Repo.prefs.bufferMode
+        val renderersFactory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(MediaC.USAGE_MEDIA)
+            .setContentType(MediaC.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        player = ExoPlayer.Builder(this)
+            .setRenderersFactory(renderersFactory)
+            .setLoadControl(createLoadControl())
+            .setAudioAttributes(audioAttrs, true)
+            .build()
         playerView.player = player
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = keepScreenOn()
             override fun onPlaybackStateChanged(playbackState: Int) {
                 keepScreenOn()
                 when (playbackState) {
-                    Player.STATE_BUFFERING -> if (started) buffering()
+                    Player.STATE_BUFFERING -> if (started) buffering() else armStallWatchdog(playSeq)
                     Player.STATE_READY -> playing()
                     Player.STATE_ENDED -> ended()
                     else -> Unit
                 }
             }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoNaturalAspect = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                    handler.post { applyAspectMode() }
+                }
+            }
+            override fun onRenderedFirstFrame() {
+                handler.post { applyAspectMode() }
+            }
             override fun onPlayerError(error: PlaybackException) = handleError(error)
         })
+    }
+
+    private fun rebuildPlayerIfNeeded(): Boolean {
+        if (activeBufferMode == Repo.prefs.bufferMode) return false
+        if (arch != null && resumeArchivePosMs < 0L) {
+            resumeArchivePosMs = player.currentPosition.coerceAtLeast(0L)
+            wasPausedBeforeStop = paused
+        }
+        playerView.player = null
+        player.release()
+        setupPlayer()
+        return true
     }
 
     /**
@@ -237,13 +414,84 @@ class MainActivity : BaseActivity() {
 
     private val noImageCheck = Runnable {
         // Звук идёт, кадров нет дольше 5 с: в потоке нет видеодорожки
-        val hasVideo = player.currentTracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+        val hasVideo = player.currentTracks.groups.any { it.type == MediaC.TRACK_TYPE_VIDEO }
         if (started && state == null && player.isPlaying && !hasVideo) showState("noimage")
+    }
+
+    private val stallTask = Runnable {
+        if (!visible || paused || stallSeq != playSeq) return@Runnable
+        if (state != "loading" && state != "buffer") return@Runnable
+        if (cur == null) return@Runnable
+        if (player.isPlaying && player.currentPosition > stallPosMs + 500L) {
+            stallCount = 0
+            return@Runnable
+        }
+        trouble = true
+        if (arch == null && stallCount == 0 && started) {
+            stallCount = 1
+            runCatching {
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+            armStallWatchdog(playSeq, 8_000L)
+        } else {
+            stallCount++
+            scheduleReconnect()
+        }
+    }
+
+    private fun armStallWatchdog(seq: Int, timeoutMs: Long = if (Repo.prefs.bufferMode == Prefs.BUFFER_LARGE) 16_000L else 12_000L) {
+        handler.removeCallbacks(stallTask)
+        if (!visible || paused || cur == null) return
+        stallSeq = seq
+        stallPosMs = player.currentPosition
+        handler.postDelayed(stallTask, timeoutMs)
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    handler.post {
+                        val ch = cur
+                        if (visible && ch != null && (state == "error" || pendingRetry)) {
+                            retries = 0
+                            pendingRetry = false
+                            stallCount = 0
+                            start(ch)
+                        }
+                    }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                cm.registerDefaultNetworkCallback(cb)
+            } else {
+                val req = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                cm.registerNetworkCallback(req, cb)
+            }
+            networkCallback = cb
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            cm.unregisterNetworkCallback(cb)
+        }
     }
 
     private fun playing() {
         retries = 0
+        pendingRetry = false
+        stallCount = 0
         started = true
+        handler.removeCallbacks(stallTask)
         showState(null)
         hideSplash()
         if (trouble) { trouble = false; toast("Связь восстановлена", "ok") }
@@ -254,6 +502,7 @@ class MainActivity : BaseActivity() {
     private fun buffering() {
         val now = System.currentTimeMillis()
         showState("buffer")
+        armStallWatchdog(playSeq)
         buffers += now
         buffers.removeAll { now - it > 60_000 }
         if (buffers.size >= 3 && now - lastWarn > 5 * 60_000) {
@@ -262,10 +511,16 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /** Запись доиграла: следующая передача в записи, если она уже прошла; иначе — эфир. */
+    /** Запись доиграла: следующая передача в записи, если она уже прошла; иначе — эфир. В эфире — переподключение. */
     private fun ended() {
+        handler.removeCallbacks(stallTask)
         val ch = cur ?: return
-        val a = arch ?: return
+        val a = arch
+        if (a == null) {
+            trouble = true
+            scheduleReconnect()
+            return
+        }
         val e = epg.forChannel(ch)
         val now = System.currentTimeMillis()
         val i = e?.starts?.indexOf(a.start) ?: -1
@@ -282,10 +537,21 @@ class MainActivity : BaseActivity() {
         cur = ch
         arch = programme
         paused = false
-        if (isNew) { retries = 0; forcedHls = false; buffers.clear() }
+        if (isNew) {
+            retries = 0
+            pendingRetry = false
+            forcedHls = false
+            forcedDash = false
+            stallCount = 0
+            resumeArchivePosMs = -1L
+            wasPausedBeforeStop = false
+            videoNaturalAspect = 0f
+            clearTrackOverrides = true
+            buffers.clear()
+        }
         if (programme == null) Repo.prefs.lastChannelKey = ch.key
         Repo.prefs.addRecent(ch.key)
-        buildMenu()
+        updateRecentMenu()
         start(ch)
         if (tv) { hideZap(); t.renderArchTag(); showInfo() } else touchUi?.onPlay()
     }
@@ -294,30 +560,80 @@ class MainActivity : BaseActivity() {
         val programme = arch
         val url = if (programme != null) Catchup.url(ch, programme.start, programme.stop) ?: ch.url else ch.url
         started = false
+        pendingRetry = false
         handler.removeCallbacks(noImageCheck)
         handler.removeCallbacks(retryTask)
+        handler.removeCallbacks(stallTask)
         showState("loading")
         val seq = ++playSeq
-        if (!Plugins.active) { startPlayback(ch, url); return }
+        if (!Plugins.active) { startPlayback(ch, url, seq); return }
         // Плагины могут подменить адрес потока; если они молчат, включаем исходный
         scope.launch {
             val final = Plugins.stream(ch, url, programme != null)
-            if (seq == playSeq) startPlayback(ch, final)
+            if (seq == playSeq) startPlayback(ch, final, seq)
         }
     }
 
-    private fun startPlayback(ch: Channel, url: String) {
+    private fun startPlayback(ch: Channel, url: String, seq: Int) {
+        lastUrl = url
         val dataSource = DefaultHttpDataSource.Factory()
             .setUserAgent(ch.userAgent ?: Http.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(12_000)
+            .setKeepPostFor302Redirects(true)
+            .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
-        ch.referrer?.let { dataSource.setDefaultRequestProperties(mapOf("Referer" to it)) }
-        val item = MediaItem.Builder().setUri(url).apply { if (forcedHls || looksLikeHls(url)) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
-        player.setMediaSource(DefaultMediaSourceFactory(dataSource).createMediaSource(item))
+        val reqHeaders = LinkedHashMap<String, String>()
+        for ((k, v) in ch.headers) reqHeaders[k] = v
+        ch.referrer?.let { ref ->
+            if (reqHeaders.keys.none { it.equals("referer", ignoreCase = true) }) reqHeaders["Referer"] = ref
+        }
+        if (reqHeaders.isNotEmpty()) dataSource.setDefaultRequestProperties(reqHeaders)
+
+        val isDash = forcedDash || looksLikeDash(url)
+        val isHls = !isDash && (forcedHls || looksLikeHls(url))
+        val itemBuilder = MediaItem.Builder().setUri(url)
+        if (isDash) itemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+        else if (isHls) itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (arch == null) {
+            val targetMs = if (Repo.prefs.bufferMode == Prefs.BUFFER_LARGE) 12_000L else 6_000L
+            itemBuilder.setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder()
+                    .setTargetOffsetMs(targetMs)
+                    .setMinPlaybackSpeed(0.97f)
+                    .setMaxPlaybackSpeed(1.04f)
+                    .build()
+            )
+        }
+        val item = itemBuilder.build()
+        val mediaSource = when {
+            isDash -> DashMediaSource.Factory(dataSource)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                .createMediaSource(item)
+            isHls -> HlsMediaSource.Factory(dataSource)
+                .setAllowChunklessPreparation(true)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                .createMediaSource(item)
+            else -> DefaultMediaSourceFactory(dataSource, extractorsFactory)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                .createMediaSource(item)
+        }
+        if (clearTrackOverrides) {
+            clearTrackOverrides = false
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(MediaC.TRACK_TYPE_AUDIO)
+                .clearOverridesOfType(MediaC.TRACK_TYPE_TEXT)
+                .build()
+        }
+        applyAspectMode()
+        player.setMediaSource(mediaSource)
+        if (arch != null && resumeArchivePosMs > 0L) {
+            player.seekTo(resumeArchivePosMs)
+            resumeArchivePosMs = -1L
+        }
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = !paused
         player.volume = if (muted) 0f else 1f
+        armStallWatchdog(seq)
     }
 
     private fun looksLikeHls(url: String): Boolean {
@@ -325,34 +641,236 @@ class MainActivity : BaseActivity() {
         return path.endsWith(".m3u8") || path.endsWith(".m3u") || path.contains("/hls")
     }
 
-    private val retryTask = Runnable { cur?.let { start(it) } }
+    private fun looksLikeDash(url: String): Boolean {
+        val path = url.substringBefore('?').lowercase()
+        return path.endsWith(".mpd") || path.contains("/dash")
+    }
 
-    private fun handleError(error: PlaybackException) {
-        val ch = cur ?: return
-        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { player.seekToDefaultPosition(); player.prepare(); return }
-        // Ссылка без расширения, а внутри HLS — пробуем ещё раз как HLS.
-        if (!forcedHls && (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) {
-            forcedHls = true
-            start(ch)
-            return
-        }
-        trouble = true
-        // Сервер ответил 403 или 404 — канал недоступен, автоповторов нет
-        val code = generateSequence(error as Throwable?) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode ?: 0
-        if (code == 403 || code == 404) { stateCode = code; hideSplash(); showState("denied"); return }
-        if (retries < 2) {
+    private val backoffMs = longArrayOf(1_500L, 3_000L, 6_000L, 12_000L, 20_000L)
+    private val retryTask = Runnable {
+        pendingRetry = false
+        if (visible) cur?.let { start(it) }
+    }
+
+    private fun scheduleReconnect() {
+        handler.removeCallbacks(retryTask)
+        handler.removeCallbacks(stallTask)
+        if (retries < backoffMs.size) {
+            val delay = backoffMs[retries] + (SystemClock.uptimeMillis() % 400L)
             retries++
-            handler.postDelayed(retryTask, 2000L * retries)
+            pendingRetry = true
+            showState(if (started) "buffer" else "loading")
+            handler.postDelayed(retryTask, delay)
         } else {
+            pendingRetry = false
             hideSplash()
             showState("error")
         }
     }
 
-    internal fun retryPlay() { cur?.let { retries = 0; start(it) } }
+    private fun handleError(error: PlaybackException) {
+        handler.removeCallbacks(stallTask)
+        val ch = cur ?: return
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            armStallWatchdog(playSeq, 10_000L)
+            return
+        }
+        // Ссылка без расширения, а внутри HLS или DASH — пробуем принудительно определить формат.
+        if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+        ) {
+            if (!forcedHls && !looksLikeHls(lastUrl)) {
+                forcedHls = true
+                start(ch)
+                return
+            }
+            if (!forcedDash && !looksLikeDash(lastUrl)) {
+                forcedDash = true
+                start(ch)
+                return
+            }
+        }
+        trouble = true
+        // Сервер ответил 401/403/404/410 — канал недоступен, автоповторов нет
+        val code = generateSequence(error as Throwable?) { it.cause }
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode ?: 0
+        if (code == 401 || code == 403 || code == 404 || code == 410) {
+            pendingRetry = false
+            stateCode = code
+            hideSplash()
+            showState("denied")
+            return
+        }
+        scheduleReconnect()
+    }
+
+    // ---------- аудиодорожки, субтитры, формат кадра, режим буфера ----------
+    internal data class TrackOption(
+        val group: Tracks.Group,
+        val trackIndex: Int,
+        val label: String,
+        val selected: Boolean,
+    )
+
+    private fun formatTrackLabel(format: Format, index: Int, isAudio: Boolean): String {
+        val parts = ArrayList<String>()
+        val rawLabel = format.label?.trim().orEmpty()
+        val rawLang = format.language?.trim().orEmpty()
+        if (rawLabel.isNotEmpty()) {
+            parts += rawLabel
+        } else if (rawLang.isNotEmpty() && !rawLang.equals("und", ignoreCase = true)) {
+            val display = runCatching {
+                Locale.forLanguageTag(rawLang).getDisplayLanguage(Locale("ru"))
+            }.getOrDefault(rawLang).ifBlank { rawLang }
+            parts += display.replaceFirstChar { it.uppercase() }
+        } else {
+            parts += if (isAudio) "Дорожка ${index + 1}" else "Субтитры ${index + 1}"
+        }
+        if (isAudio) {
+            when (format.channelCount) {
+                6 -> parts += "5.1"
+                8 -> parts += "7.1"
+            }
+        }
+        return parts.joinToString(" · ")
+    }
+
+    internal fun audioTracks(): List<TrackOption> {
+        val out = ArrayList<TrackOption>()
+        var idx = 0
+        for (group in player.currentTracks.groups) {
+            if (group.type != MediaC.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                out += TrackOption(group, i, formatTrackLabel(group.getTrackFormat(i), idx, true), group.isTrackSelected(i))
+                idx++
+            }
+        }
+        return out
+    }
+
+    internal fun selectAudioTrack(opt: TrackOption) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(MediaC.TRACK_TYPE_AUDIO)
+            .addOverride(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+            .build()
+        toast("Аудиодорожка: " + opt.label)
+    }
+
+    internal fun subtitleTracks(): List<TrackOption> {
+        val out = ArrayList<TrackOption>()
+        var idx = 0
+        for (group in player.currentTracks.groups) {
+            if (group.type != MediaC.TRACK_TYPE_TEXT) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                out += TrackOption(group, i, formatTrackLabel(group.getTrackFormat(i), idx, false), group.isTrackSelected(i))
+                idx++
+            }
+        }
+        return out
+    }
+
+    internal fun selectSubtitleTrack(opt: TrackOption?) {
+        val b = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(MediaC.TRACK_TYPE_TEXT)
+        if (opt == null) {
+            b.setTrackTypeDisabled(MediaC.TRACK_TYPE_TEXT, true)
+            toast("Субтитры выключены")
+        } else {
+            b.setTrackTypeDisabled(MediaC.TRACK_TYPE_TEXT, false)
+                .addOverride(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+            toast("Субтитры: " + opt.label)
+        }
+        player.trackSelectionParameters = b.build()
+    }
+
+    internal fun cycleAspectMode() {
+        val modes = Prefs.ASPECT_MODES
+        val next = modes[(modes.indexOf(Repo.prefs.aspectMode) + 1) % modes.size]
+        Repo.prefs.aspectMode = next
+        applyAspectMode()
+        toast("Формат кадра: " + aspectLabel(next))
+    }
+
+    internal fun openAudioMenu() {
+        val tracks = audioTracks()
+        if (tracks.size <= 1) {
+            toast("Доступна только одна аудиодорожка")
+            return
+        }
+        val items = tracks.map { opt ->
+            PopItem(opt.label, if (opt.selected) R.drawable.ic_check else 0) { selectAudioTrack(opt) }
+        }
+        openPop("Аудиодорожка", items, if (tv) 1280 else 0, if (tv) 160 else 0, tracks.indexOfFirst { it.selected }.coerceAtLeast(0))
+    }
+
+    internal fun openSubtitleMenu() {
+        val tracks = subtitleTracks()
+        if (tracks.isEmpty()) {
+            toast("Субтитры недоступны")
+            return
+        }
+        val disabled = player.trackSelectionParameters.disabledTrackTypes.contains(MediaC.TRACK_TYPE_TEXT) || tracks.none { it.selected }
+        val items = ArrayList<PopItem>(tracks.size + 1)
+        items += PopItem("Выключить", if (disabled) R.drawable.ic_check else 0) { selectSubtitleTrack(null) }
+        for (opt in tracks) {
+            items += PopItem(opt.label, if (!disabled && opt.selected) R.drawable.ic_check else 0) { selectSubtitleTrack(opt) }
+        }
+        val focus = if (disabled) 0 else (tracks.indexOfFirst { it.selected } + 1).coerceAtLeast(0)
+        openPop("Субтитры", items, if (tv) 1280 else 0, if (tv) 160 else 0, focus)
+    }
+
+    internal fun openStreamOptions() {
+        val items = ArrayList<PopItem>()
+        val audios = audioTracks()
+        if (audios.size > 1) {
+            val curAudio = audios.firstOrNull { it.selected }?.label ?: audios.first().label
+            items += PopItem("Аудиодорожка", R.drawable.ic_volume, sub = curAudio) { openAudioMenu() }
+        }
+        val subs = subtitleTracks()
+        if (subs.isNotEmpty()) {
+            val disabled = player.trackSelectionParameters.disabledTrackTypes.contains(MediaC.TRACK_TYPE_TEXT)
+            val curSub = if (disabled) "Выкл" else subs.firstOrNull { it.selected }?.label ?: "Выкл"
+            items += PopItem("Субтитры", R.drawable.ic_list, sub = curSub) { openSubtitleMenu() }
+        }
+        val curAspect = Repo.prefs.aspectMode
+        items += PopItem("Формат кадра", R.drawable.ic_frame, sub = aspectLabel(curAspect)) {
+            val aspectItems = Prefs.ASPECT_MODES.map { mode ->
+                PopItem(aspectLabel(mode), if (mode == curAspect) R.drawable.ic_check else 0) {
+                    Repo.prefs.aspectMode = mode
+                    applyAspectMode()
+                    toast("Формат кадра: " + aspectLabel(mode))
+                }
+            }
+            openPop("Формат кадра", aspectItems, if (tv) 1280 else 0, if (tv) 160 else 0, Prefs.ASPECT_MODES.indexOf(curAspect).coerceAtLeast(0))
+        }
+        val large = Repo.prefs.bufferMode == Prefs.BUFFER_LARGE
+        items += PopItem("Режим буфера", R.drawable.ic_clock, sub = if (large) "Увеличенный" else "Стандартный") {
+            val bufItems = listOf(
+                PopItem("Стандартный", if (!large) R.drawable.ic_check else 0, sub = "быстрое переключение") { setBufferMode(Prefs.BUFFER_STANDARD) },
+                PopItem("Увеличенный", if (large) R.drawable.ic_check else 0, sub = "для нестабильной сети") { setBufferMode(Prefs.BUFFER_LARGE) },
+            )
+            openPop("Режим буфера", bufItems, if (tv) 1280 else 0, if (tv) 160 else 0, if (large) 1 else 0)
+        }
+        openPop("Параметры потока", items, if (tv) 1280 else 0, if (tv) 160 else 0)
+    }
+
+    private fun setBufferMode(mode: String) {
+        if (Repo.prefs.bufferMode == mode) return
+        Repo.prefs.bufferMode = mode
+        toast("Режим буфера: " + if (mode == Prefs.BUFFER_LARGE) "увеличенный" else "стандартный")
+        if (rebuildPlayerIfNeeded()) {
+            cur?.let { start(it) }
+        }
+    }
+
+    internal fun retryPlay() { cur?.let { retries = 0; forcedHls = false; forcedDash = false; stallCount = 0; start(it) } }
     internal fun goLive() { cur?.let { play(it, null); toast("Прямой эфир") } }
-    internal fun playPrev() { val p = prev ?: return; val ch = playlist.channels.firstOrNull { it.key == p.key } ?: p; if (tv) t.closeCtl(); play(ch, null) }
+    internal fun playPrev() { val p = prev ?: return; val ch = playlist.byKey[p.key] ?: p; if (tv) t.closeCtl(); play(ch, null) }
 
     internal fun position(): Long = player.currentPosition.coerceAtLeast(0) / 1000
     internal fun archLength(): Long = arch?.let { (minOf(it.stop, System.currentTimeMillis()) - it.start) / 1000 } ?: 0
@@ -364,10 +882,13 @@ class MainActivity : BaseActivity() {
         if (arch == null) return
         paused = !paused
         player.playWhenReady = !paused
+        if (paused) handler.removeCallbacks(stallTask)
+        else if (state == "loading" || state == "buffer") armStallWatchdog(playSeq)
         if (tv) { t.renderArchTag(); if (zone == "ctl") { t.renderCtl(); t.armCtl() }; showInfo() } else touchUi?.onPlay()
     }
 
     internal fun showState(name: String?) {
+        if (state != name) stateBtn = 0
         state = name
         if (tv) t.renderState() else touchUi?.onState()
     }
@@ -398,17 +919,22 @@ class MainActivity : BaseActivity() {
         buildMenu()
         if (p.channels.isEmpty()) {
             cur = null
+            handler.removeCallbacks(retryTask)
+            handler.removeCallbacks(stallTask)
+            handler.removeCallbacks(noImageCheck)
+            pendingRetry = false
             player.stop()
+            player.clearMediaItems()
             if (tv) t.renderZone() else touchUi?.onData()
             return
         }
         // Если играющий канал остался в новом плейлисте — просто обновляем ссылку на объект.
-        val same = cur?.let { c -> p.channels.firstOrNull { it.key == c.key } }
+        val same = cur?.let { c -> p.byKey[c.key] }
         if (same != null) {
             cur = same
             playList = listOf(Repo.prefs.lastGroup ?: "all") ?: p.channels
         } else {
-            val ch = p.channels.firstOrNull { it.key == Repo.prefs.lastChannelKey } ?: p.channels.first()
+            val ch = Repo.prefs.lastChannelKey?.let { p.byKey[it] } ?: p.channels.first()
             val g = Repo.prefs.lastGroup ?: "all"
             playList = listOf(g)?.takeIf { l -> l.any { it.key == ch.key } } ?: p.channels
             prev = null
@@ -455,7 +981,7 @@ class MainActivity : BaseActivity() {
     internal fun isFav(ch: Channel) = ch.key in Repo.prefs.favorites
     internal fun favList(): List<Channel> { val f = Repo.prefs.favorites; return playlist.channels.filter { it.key in f } }
     internal fun recentList(): List<Channel> {
-        val byKey = playlist.channels.associateBy { it.key }
+        val byKey = playlist.byKey
         return Repo.prefs.recent.mapNotNull { byKey[it.first] }
     }
     internal fun listOf(id: String): List<Channel>? = when (id) {
@@ -477,6 +1003,25 @@ class MainActivity : BaseActivity() {
         ) + groups.map { MenuItem("g:" + it.key, it.key, R.drawable.ic_folder, it.value) }
         if (listOf(menuId) == null) menuId = "all"
     }
+
+    /** Точечное обновление раздела «Недавние» без пересборки всех групп плейлиста. */
+    private fun updateRecentMenu() {
+        val idx = menu.indexOfFirst { it.id == "recent" }
+        if (idx < 0) { buildMenu(); return }
+        val updated = ArrayList(menu)
+        updated[idx] = MenuItem("recent", "Недавние", R.drawable.ic_history, recentList(), isNew = "recent")
+        menu = updated
+    }
+
+    /** Точечное обновление раздела «Избранное» без пересборки всех групп плейлиста. */
+    private fun updateFavMenu() {
+        val idx = menu.indexOfFirst { it.id == "fav" }
+        if (idx < 0) { buildMenu(); return }
+        val updated = ArrayList(menu)
+        updated[idx] = MenuItem("fav", "Избранное", R.drawable.ic_star, favList())
+        menu = updated
+    }
+
     internal fun menuIndex(id: String) = menu.indexOfFirst { it.id == id }.coerceAtLeast(0)
     internal fun menuTitle(id: String) = menu.getOrNull(menuIndex(id))?.title ?: "Все каналы"
     internal fun inGuide() = zone == "groups" || zone == "channels" || zone == "epg" || zone == "date" || zone == "head"
@@ -496,16 +1041,31 @@ class MainActivity : BaseActivity() {
         epgCh = ch
         prog = emptyList(); pi = 0; days = emptyList()
         if (ch == null || e == null || e.size == 0) return false
-        days = e.starts.map { dayStart(it) }.distinct().sorted()
+        val dayList = ArrayList<Long>(16)
+        var lastDay = Long.MIN_VALUE
+        for (i in 0 until e.size) {
+            val d = dayStart(e.starts[i])
+            if (d != lastDay) {
+                if (dayList.isEmpty() || d > dayList[dayList.size - 1]) dayList.add(d)
+                else if (!dayList.contains(d)) { dayList.add(d); dayList.sort() }
+                lastDay = d
+            }
+        }
+        if (dayList.isEmpty()) return false
+        days = dayList
         val today = dayStart(now)
         day = if (wantDay != null && wantDay in days) wantDay else if (today in days) today else days.last()
         val from = if (ch.hasArchive) now - ch.catchupDays * DAY else Long.MAX_VALUE
-        val out = ArrayList<Prog>()
-        for (i in 0 until e.size) {
-            if (dayStart(e.starts[i]) != day) continue
+        val out = ArrayList<Prog>(32)
+        val first = e.firstStartingAtOrAfter(day)
+        val maxEnd = day + 25 * 3_600_000L
+        var i = first
+        while (i < e.size && e.starts[i] < maxEnd) {
+            if (dayStart(e.starts[i]) != day) break
             if (e.starts[i] <= now && e.stops[i] > now) pi = out.size
             if (arch != null && cur?.key == ch.key && arch?.start == e.starts[i]) pi = out.size
             out += Prog(e.starts[i], e.stops[i], e.titles[i].ifEmpty { "Без названия" }, e.descs[i], ch.hasArchive && e.starts[i] >= from && e.stops[i] <= now)
+            i++
         }
         prog = out
         return out.isNotEmpty()
@@ -533,7 +1093,7 @@ class MainActivity : BaseActivity() {
     internal fun toggleFav(ch: Channel) {
         val added = Repo.prefs.toggleFavorite(ch.key)
         toast("«${ch.name}» " + if (added) "добавлен в избранное" else "убран из избранного", "fav")
-        buildMenu()
+        updateFavMenu()
         if (!tv) { touchUi?.onData(); return }
         if (inGuide()) {
             if (menuId == "fav") { list = favList(); ci = ci.coerceIn(0, (list.size - 1).coerceAtLeast(0)); if (list.isEmpty() && zone == "channels") zone = "groups" }
@@ -551,48 +1111,104 @@ class MainActivity : BaseActivity() {
     internal var found: List<Found> = emptyList()
     internal var foundSections: List<FoundSection> = emptyList()
     internal var fi = 0
+    private var searchJob: Job? = null
 
     private fun norm(s: String) = s.lowercase().replace('ё', 'е')
 
-    internal fun runSearch() {
-        val q = norm(query.trim())
+    private fun computeSearch(
+        rawQuery: String,
+        pl: Playlist,
+        epgData: EpgData,
+        loadingEpg: Boolean,
+        curMenu: List<MenuItem>,
+        playlists: List<com.volnalabs.tv.data.PlaylistInfo>,
+    ): Pair<List<Found>, List<FoundSection>> {
+        val q = norm(rawQuery.trim())
         val items = ArrayList<Found>()
         val sections = ArrayList<FoundSection>()
-        if (q.isEmpty()) { found = items; foundSections = sections; fi = 0; return }
+        if (q.isEmpty()) return items to sections
         val num = q.all { it.isDigit() }
         val now = System.currentTimeMillis()
-        fun add(name: String, note: String, l: List<Found>, isNew: String = "") { sections += FoundSection(name, note, items.size, minOf(5, l.size), isNew); items += l.take(5) }
-        val chs = ArrayList<Found>()
-        if (num) for (c in playlist.channels) if (chs.size < 5 && c.number.toString().startsWith(q)) chs += Found("ch", c)
-        for (c in playlist.channels) if (chs.size < 5 && !(num && c.number.toString().startsWith(q)) && norm(c.name).contains(q)) chs += Found("ch", c)
+        fun add(name: String, note: String, l: List<Found>, isNew: String = "") {
+            sections += FoundSection(name, note, items.size, minOf(5, l.size), isNew)
+            items += l.take(5)
+        }
+        val chs = ArrayList<Found>(5)
+        if (num) for (c in pl.channels) if (chs.size < 5 && c.numStr.startsWith(q)) chs += Found("ch", c)
+        for (c in pl.channels) if (chs.size < 5 && !(num && c.numStr.startsWith(q)) && c.normName.contains(q)) chs += Found("ch", c)
         add("Каналы", "", chs)
-        if (epg.byId.isNotEmpty()) {
+        if (epgData.byId.isNotEmpty()) {
             if (!num) {
                 val progs = ArrayList<Found>()
                 val recs = ArrayList<Found>()
                 val done = HashSet<Any>()
-                for (c in playlist.channels) {
+                for (c in pl.channels) {
                     if (progs.size >= 60 && recs.size >= 60) break
-                    val e = epg.forChannel(c) ?: continue
+                    val e = epgData.forChannel(c) ?: continue
                     if (!done.add(e)) continue
                     val first = e.firstEndingAfter(now)
                     var k = first
-                    while (k < e.size && progs.size < 60) { if (norm(e.titles[k]).contains(q)) progs += Found("prog", c, e.starts[k], e.stops[k], e.titles[k]); k++ }
+                    while (k < e.size && progs.size < 60) {
+                        if (norm(e.titles[k]).contains(q)) progs += Found("prog", c, e.starts[k], e.stops[k], e.titles[k])
+                        k++
+                    }
                     if (c.hasArchive) {
                         val from = now - c.catchupDays * DAY
                         k = first - 1
-                        while (k >= 0 && e.starts[k] >= from && recs.size < 60) { if (norm(e.titles[k]).contains(q)) recs += Found("prog", c, e.starts[k], e.stops[k], e.titles[k], rec = true); k-- }
+                        while (k >= 0 && e.starts[k] >= from && recs.size < 60) {
+                            if (norm(e.titles[k]).contains(q)) recs += Found("prog", c, e.starts[k], e.stops[k], e.titles[k], rec = true)
+                            k--
+                        }
                     }
                 }
                 add("Передачи", "сейчас и позже", progs.sortedBy { it.start }, "progsearch")
                 add("Записи", "", recs.sortedByDescending { it.start }, "progsearch")
             }
-        } else if (epgLoading) sections += FoundSection("Передачи", "", items.size, 0, status = "Телепрограмма загружается — передачи появятся через минуту")
-        add("Группы", "", menu.filter { it.id.startsWith("g:") && norm(it.title).contains(q) }.map { Found("group", title = it.title, id = it.id) })
-        val pls = Repo.playlists.value
-        if (pls.size > 1) add("Плейлисты", "", pls.filter { norm(it.name).contains(q) }.map { Found("pl", title = it.name, id = it.id) }, "playlists")
-        found = items; foundSections = sections
+        } else if (loadingEpg) sections += FoundSection("Передачи", "", items.size, 0, status = "Телепрограмма загружается — передачи появятся через минуту")
+        add("Группы", "", curMenu.filter { it.id.startsWith("g:") && norm(it.title).contains(q) }.map { Found("group", title = it.title, id = it.id) })
+        if (playlists.size > 1) add("Плейлисты", "", playlists.filter { norm(it.name).contains(q) }.map { Found("pl", title = it.name, id = it.id) }, "playlists")
+        return items to sections
+    }
+
+    internal fun runSearch() {
+        searchJob?.cancel()
+        searchJob = null
+        val (items, sections) = computeSearch(query, playlist, epg, epgLoading, menu, Repo.playlists.value)
+        found = items
+        foundSections = sections
         fi = fi.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    }
+
+    internal val searchPending: Boolean get() = searchJob?.isActive == true
+
+    /** Фоновый поиск на Dispatchers.Default с debounce (~100 мс) и отменой предыдущего запроса. */
+    internal fun searchAsync(debounceMs: Long = 100L, onDone: () -> Unit) {
+        searchJob?.cancel()
+        val snap = query
+        if (snap.trim().isEmpty()) {
+            searchJob = null
+            found = emptyList()
+            foundSections = emptyList()
+            fi = 0
+            onDone()
+            return
+        }
+        val plSnap = playlist
+        val epgSnap = epg
+        val loadSnap = epgLoading
+        val menuSnap = menu
+        val plsSnap = Repo.playlists.value
+        searchJob = scope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            val (items, sections) = withContext(Dispatchers.Default) {
+                computeSearch(snap, plSnap, epgSnap, loadSnap, menuSnap, plsSnap)
+            }
+            if (query != snap) return@launch
+            found = items
+            foundSections = sections
+            fi = fi.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            onDone()
+        }
     }
 
     internal fun resultChoose(f: Found) {
@@ -674,7 +1290,8 @@ class MainActivity : BaseActivity() {
     private fun playOk() {
         when {
             playlist.channels.isEmpty() -> if (Repo.active == null) openOnboarding() else t.openGuide()
-            state == "error" || state == "noimage" -> retryPlay()
+            state == "error" -> if (stateBtn == 1) t.openGuide() else retryPlay()
+            state == "noimage" -> retryPlay()
             state == "denied" -> t.openGuide()
             arch != null -> { togglePause(); t.openCtl("bar") }
             // В эфире OK открывает гид целиком: разделы, каналы и что идёт
@@ -699,7 +1316,7 @@ class MainActivity : BaseActivity() {
             "results" -> { zone = "search"; t.renderSearch() }
             "search" -> t.closeSearch()
             "date" -> { zone = "epg"; t.renderGuide() }
-            "head" -> { zone = "groups"; gi = 0; t.renderGuide() }
+            "head" -> t.leaveHead()
             "groups", "channels", "epg" -> { t.closeGuide(); showInfo() }
             else -> when {
                 arch != null -> goLive()
@@ -731,8 +1348,12 @@ class MainActivity : BaseActivity() {
             Key.RED, Key.SEARCH -> { t.openSearch(); return }
             Key.GREEN -> { ch?.let { toggleFav(it) }; return }
             Key.YELLOW, Key.GUIDE -> { ch?.let { t.showProgramme(it) }; return }
-            Key.BLUE, Key.MENU -> { openSettings(); return }
+            Key.BLUE -> { openSettings(); return }
+            Key.MENU -> { if (cur != null && (zone == "play" || zone == "ctl")) openStreamOptions() else openSettings(); return }
             Key.LIST -> { if (inGuide()) { t.closeGuide(); showInfo() } else t.openGuide(); return }
+            Key.AUDIO_TRACK -> { if (cur != null) openAudioMenu(); return }
+            Key.CAPTIONS -> { if (cur != null) openSubtitleMenu(); return }
+            Key.ZOOM -> { cycleAspectMode(); return }
             else -> Unit
         }
         when {
@@ -740,8 +1361,16 @@ class MainActivity : BaseActivity() {
             zone == "grid" -> t.keyGrid(key)
             zone == "ctl" && t.keyCtl(key) -> Unit
             else -> when (key) {
-                Key.LEFT -> if (arch != null) t.archKey(-1) else t.openGuide()
-                Key.RIGHT -> if (arch != null) t.archKey(1) else cur?.let { t.showProgramme(it) }
+                Key.LEFT -> when {
+                    arch != null -> t.archKey(-1)
+                    state == "error" && stateBtn == 1 -> { stateBtn = 0; t.renderState() }
+                    else -> t.openGuide()
+                }
+                Key.RIGHT -> when {
+                    arch != null -> t.archKey(1)
+                    state == "error" -> { stateBtn = 1; t.renderState() }
+                    else -> cur?.let { t.showProgramme(it) }
+                }
                 Key.UP, Key.CH_UP -> zap(1)
                 Key.DOWN, Key.CH_DOWN -> zap(-1)
                 Key.INFO -> if (t.osdShown()) t.hideInfo() else showInfo()

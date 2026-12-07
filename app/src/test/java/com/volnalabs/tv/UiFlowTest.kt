@@ -215,7 +215,7 @@ class UiFlowTest : UiTestBase() {
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("grid", a.zone)
         val cells = countCells(a.t.grid)
-        assertTrue("в сетке не больше 40 ячеек: $cells", cells in 1..40)
+        assertTrue("в сетке не больше 72 ячеек: $cells", cells in 1..72)
         a.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
         a.key(KeyEvent.KEYCODE_BACK)

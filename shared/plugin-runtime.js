@@ -51,6 +51,31 @@
     }
   };
 
+  function deepClone(val, depth) {
+    if (val === null || typeof val !== 'object') return val;
+    var d = depth || 0;
+    if (d > 8) return val;
+    if (Object.prototype.toString.call(val) === '[object Array]') {
+      var arr = new Array(val.length);
+      for (var i = 0; i < val.length; i++) arr[i] = deepClone(val[i], d + 1);
+      return arr;
+    }
+    var out = {};
+    for (var k in val) {
+      if (Object.prototype.hasOwnProperty.call(val, k)) out[k] = deepClone(val[k], d + 1);
+    }
+    return out;
+  }
+
+  function removeSource(index) {
+    var kept = [];
+    for (var i = 0; i < defs.length; i++) {
+      if (defs[i].__source !== index) kept.push(defs[i]);
+    }
+    defs = kept;
+    if (source === index) source = -1;
+  }
+
   root.__iptvPlugins = {
     setHost: function (h) {
       host = h || {};
@@ -58,6 +83,8 @@
       api.platform = String(host.platform || 'web');
     },
     setSource: function (index) { source = index; },
+    removeSource: removeSource,
+    rollbackSource: removeSource,
 
     /** Сведения о плагинах для экрана «Плагины». */
     list: function () {
@@ -86,9 +113,11 @@
 
     /** Пропускает список каналов через все плагины по очереди. */
     playlist: function (channels) {
+      var current = channels;
       defs.forEach(function (d) {
         if (typeof d.playlist !== 'function') return;
-        var result = safe(d, 'playlist', function () { return d.playlist(channels.slice(), api); });
+        var input = deepClone(current, 0);
+        var result = safe(d, 'playlist', function () { return d.playlist(input, api); });
         if (result && typeof result.length === 'number') {
           // Оставляем только пригодные записи: без названия или адреса канал не включить
           var clean = [];
@@ -96,19 +125,24 @@
             var c = result[i];
             if (c && typeof c === 'object' && c.url && c.name) clean.push(c);
           }
-          channels = clean;
+          current = clean;
         }
       });
-      return channels;
+      return current;
     },
 
     /** Спрашивает у плагинов адрес потока перед включением канала. */
     stream: function (channel) {
-      var url = channel.url;
+      var current = deepClone(channel, 0);
+      var url = current && current.url ? current.url : '';
       defs.forEach(function (d) {
         if (typeof d.stream !== 'function') return;
-        var result = safe(d, 'stream', function () { return d.stream(channel, api); });
-        if (typeof result === 'string' && result) { url = result; channel.url = result; }
+        var input = deepClone(current, 0);
+        var result = safe(d, 'stream', function () { return d.stream(input, api); });
+        if (typeof result === 'string' && result) {
+          url = result;
+          if (current) current.url = result;
+        }
       });
       return url;
     }

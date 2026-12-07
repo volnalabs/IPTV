@@ -19,6 +19,7 @@
     "productName": "IPTV",
     "files": [
       "main.js",
+      "preload.js",
       "icon.png",
       "app/**"
     ],

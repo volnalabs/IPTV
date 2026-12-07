@@ -3,44 +3,27 @@ package com.volnalabs.tv.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.ColorFilter
-import android.graphics.LinearGradient
+import android.graphics.CornerPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import android.view.animation.LinearInterpolator
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.min
 import kotlin.math.sin
 
-/**
- * Список для пульта: выбранная строка сразу встаёт ближе к центру, без плавной докрутки.
- * Так фокус никогда не уезжает за край, а при удержании кнопки список не «догоняет» пульт.
- */
-class CenterLayoutManager(context: Context) : LinearLayoutManager(context) {
-    override fun requestChildRectangleOnScreen(
-        parent: RecyclerView, child: View, rect: Rect, immediate: Boolean, focusedChildVisible: Boolean,
-    ): Boolean {
-        val center = (parent.height - parent.paddingTop - parent.paddingBottom) / 2 + parent.paddingTop
-        val dy = (child.top + child.height / 2) - center
-        if (dy != 0) parent.scrollBy(0, dy)
-        return dy != 0
-    }
-}
+private val NON_WORD_RE = Regex("[^0-9A-Za-zА-Яа-яЁё]+")
 
 /** Буквы вместо логотипа: первые буквы слов названия («Россия К» → «РК»), не больше трёх. */
 fun initials(name: String): String {
-    val words = name.split(Regex("[^0-9A-Za-zА-Яа-яЁё]+")).filter { it.isNotEmpty() }
+    val words = name.split(NON_WORD_RE).filter { it.isNotEmpty() }
     var out = ""
     for (w in words) {
         if (out.length >= 3) break
@@ -50,16 +33,22 @@ fun initials(name: String): String {
     return out.ifEmpty { "•" }.uppercase()
 }
 
-/** Заглушка логотипа: буквы названия на нейтральной плитке. Цветных плашек нет. */
-class LetterDrawable(name: String, private val density: Float, private val tile: Int = 0xFF1F1F22.toInt()) : Drawable() {
+/** Заглушка логотипа: буквы названия на нейтральной графитовой плитке с тонкой рамкой. */
+class LetterDrawable(name: String, private val density: Float, private val tile: Int = C.LOGO_TILE) : Drawable() {
     private val letters = initials(name)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tile }
+    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = maxOf(1f, density)
+        color = C.LINE
+    }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF2F0EC.toInt()
+        color = C.T1
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     private val rect = RectF()
+    private val strokeRect = RectF()
     /** Радиус скругления плитки в px; меньше нуля — по размеру. */
     var corner = -1f
 
@@ -71,6 +60,9 @@ class LetterDrawable(name: String, private val density: Float, private val tile:
         rect.set(b)
         val radius = if (corner >= 0) corner else min(b.width(), b.height()) * 0.14f
         canvas.drawRoundRect(rect, radius, radius, fill)
+        val half = border.strokeWidth * 0.5f
+        strokeRect.set(rect.left + half, rect.top + half, rect.right - half, rect.bottom - half)
+        canvas.drawRoundRect(strokeRect, (radius - half).coerceAtLeast(0f), (radius - half).coerceAtLeast(0f), border)
         text.textSize = min(b.height() * 0.42f, b.width() * 0.9f / letters.length.coerceAtLeast(2) * 1.4f)
         val y = rect.centerY() - (text.descent() + text.ascent()) / 2
         canvas.drawText(letters, rect.centerX(), y, text)
@@ -78,7 +70,7 @@ class LetterDrawable(name: String, private val density: Float, private val tile:
 
     override fun getIntrinsicWidth() = (56 * density).toInt()
     override fun getIntrinsicHeight() = (42 * density).toInt()
-    override fun setAlpha(alpha: Int) { fill.alpha = alpha; text.alpha = alpha }
+    override fun setAlpha(alpha: Int) { fill.alpha = alpha; border.alpha = alpha; text.alpha = alpha }
     override fun setColorFilter(colorFilter: ColorFilter?) { fill.colorFilter = colorFilter }
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
@@ -109,52 +101,41 @@ abstract class AnimatedView @JvmOverloads constructor(context: Context, attrs: A
     override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); sync() }
 }
 
-/** Индикатор буферизации: тонкая дуга, которая плавно бежит по кругу. */
-class LoadingView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AnimatedView(context, attrs) {
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 4 * dp; color = 0x1FF2F0EC
-    }
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = 4 * dp; strokeCap = Paint.Cap.ROUND; color = 0xFFB8B5AF.toInt()
-    }
-    private val oval = RectF()
-
-    override fun onDraw(canvas: Canvas) {
-        val pad = 4 * dp
-        oval.set(pad, pad, width - pad, height - pad)
-        canvas.drawOval(oval, track)
-        val t = time
-        val sweep = 70f + 50f * sin(t * 2.2f)
-        canvas.drawArc(oval, (t * 300f) % 360f, sweep, false, arc)
-    }
-}
-
 /**
- * Заставка при запуске: значок появляется с лёгким увеличением, под ним название
- * и три точки, которые по очереди «дышат», пока загружаются каналы.
+ * Заставка Solid Dark Tech: строгий геометрический знак без свечения,
+ * название и три точки индикации загрузки на чистом графитовом фоне.
  */
 class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AnimatedView(context, attrs) {
-    private val mark = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val play = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF141415.toInt() }
+    private val baseSize = 104f * dp
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.ACCENT }
+    private val play = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = C.BG
+        pathEffect = CornerPathEffect(baseSize * 0.045f)
+    }
     private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = C.T1
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textSize = 30 * resources.displayMetrics.scaledDensity
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 30f, resources.displayMetrics)
         letterSpacing = 0.32f
     }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB8B5AF.toInt() }
-    private val rect = RectF()
-    private val triangle = Path()
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.ACCENT_SOFT }
+    private val baseRect = RectF(-baseSize / 2f, -baseSize / 2f, baseSize / 2f, baseSize / 2f)
+    private val triangle = Path().apply {
+        val r = baseSize * 0.2f
+        moveTo(-r * 0.72f, -r)
+        lineTo(r * 1.02f, 0f)
+        lineTo(-r * 0.72f, r)
+        close()
+    }
 
     /** Подпись под точками (например, «Загружаю каналы…»). */
     var caption: String = ""
         set(value) { field = value; invalidate() }
     private val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF9A978F.toInt()
+        color = C.T3
         textAlign = Paint.Align.CENTER
-        textSize = 14 * resources.displayMetrics.scaledDensity
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -162,39 +143,26 @@ class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         val cx = width / 2f
         val cy = height / 2f - 36 * dp
 
-        // Появление: 0 → 1 за 0,6 с с мягким торможением
-        val intro = (t / 0.6f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) * (1 - it) }
-        val size = 104 * dp * (0.86f + 0.14f * intro)
+        // Быстрое появление: 0 → 1 за 0,2 с без свечения и тяжёлых градиентов
+        val intro = (t / 0.2f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) * (1 - it) }
+        val scale = 0.92f + 0.08f * intro
+        val size = baseSize * scale
         val alpha = (255 * intro).toInt()
 
-        // Мягкое свечение, которое медленно «дышит»
-        val breathe = 0.5f + 0.5f * sin(t * 1.6f)
-        glow.shader = android.graphics.RadialGradient(
-            cx, cy, size * (1.25f + 0.15f * breathe),
-            intArrayOf(Color.argb((46 * intro * (0.6f + 0.4f * breathe)).toInt(), 239, 234, 224), Color.TRANSPARENT),
-            null, Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, size * 1.4f, glow)
-
-        // Значок: скруглённый квадрат с градиентом и треугольником «play»
-        rect.set(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
-        mark.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom, 0xFFEFEAE0.toInt(), 0xFFDDD7CB.toInt(), Shader.TileMode.CLAMP)
+        // Значок: плоский скруглённый квадрат #FF6A4D и треугольник «play» #0A0B0E
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.scale(scale, scale)
         mark.alpha = alpha
-        canvas.drawRoundRect(rect, size * 0.28f, size * 0.28f, mark)
-        val r = size * 0.2f
-        triangle.reset()
-        triangle.moveTo(cx - r * 0.72f, cy - r)
-        triangle.lineTo(cx + r * 1.02f, cy)
-        triangle.lineTo(cx - r * 0.72f, cy + r)
-        triangle.close()
+        canvas.drawRoundRect(baseRect, baseSize * 0.24f, baseSize * 0.24f, mark)
         play.alpha = alpha
-        play.pathEffect = android.graphics.CornerPathEffect(size * 0.045f)
         canvas.drawPath(triangle, play)
+        canvas.restore()
 
         // Название
-        val textIntro = ((t - 0.25f) / 0.5f).coerceIn(0f, 1f)
+        val textIntro = ((t - 0.1f) / 0.2f).coerceIn(0f, 1f)
         title.alpha = (255 * textIntro).toInt()
-        val ty = rect.bottom + 54 * dp + (1 - textIntro) * 10 * dp
+        val ty = cy + size / 2f + 54 * dp + (1 - textIntro) * 8 * dp
         // letterSpacing добавляет отступ после последней буквы — сдвигаем, чтобы стояло ровно по центру
         canvas.drawText("IPTV", cx + title.textSize * 0.16f, ty, title)
 
@@ -204,7 +172,7 @@ class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet
         for (i in 0..2) {
             val phase = 0.5f + 0.5f * sin(t * 5f - i * 0.9f)
             dot.alpha = ((70 + 185 * phase) * textIntro).toInt()
-            canvas.drawCircle(cx + (i - 1) * gap, dotsY, (3.2f + 1.6f * phase) * dp, dot)
+            canvas.drawCircle(cx + (i - 1) * gap, dotsY, (3.2f + 1.4f * phase) * dp, dot)
         }
 
         if (caption.isNotEmpty()) {
@@ -212,48 +180,4 @@ class SplashView @JvmOverloads constructor(context: Context, attrs: AttributeSet
             canvas.drawText(caption, cx, dotsY + 44 * dp, captionPaint)
         }
     }
-}
-
-/** Переключатель-ползунок. Сам не фокусируется — им управляет строка настроек, в которой он стоит. */
-class ToggleView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
-    private val dp = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val rect = RectF()
-    private var position = 0f
-    private var animator: ValueAnimator? = null
-
-    var isChecked: Boolean = false
-        private set
-
-    fun setChecked(checked: Boolean, animate: Boolean) {
-        isChecked = checked
-        val target = if (checked) 1f else 0f
-        animator?.cancel()
-        if (!animate) { position = target; invalidate(); return }
-        animator = ValueAnimator.ofFloat(position, target).apply {
-            duration = 160
-            addUpdateListener { position = it.animatedValue as Float; invalidate() }
-            start()
-        }
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension((48 * dp).toInt(), (28 * dp).toInt())
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        track.color = blend(0xFF77767C.toInt(), 0xFFB8B5AF.toInt(), position)
-        canvas.drawRoundRect(rect, height / 2f, height / 2f, track)
-        val r = height / 2f - 3 * dp
-        val cx = height / 2f + (width - height) * position
-        canvas.drawCircle(cx, height / 2f, r, thumb)
-    }
-
-    private fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
-        (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
-        (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
-        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt(),
-    )
 }

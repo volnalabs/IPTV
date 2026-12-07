@@ -2,6 +2,7 @@ package com.volnalabs.tv.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.Editable
@@ -26,10 +27,12 @@ import com.volnalabs.tv.data.Plugins
 import com.volnalabs.tv.data.Repo
 import com.volnalabs.tv.data.Updater
 import com.volnalabs.tv.remote.RemoteInputServer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Настройки (SPEC 5, 6): разделы «Плейлисты», «Воспроизведение», «Плагины», «Приложение»,
@@ -173,6 +176,13 @@ class SettingsActivity : BaseActivity() {
 
     // ---------------------------------------------------------------- содержимое разделов
 
+    private fun aspectLabel(mode: String): String = when (mode) {
+        com.volnalabs.tv.data.Prefs.ASPECT_FILL -> "Заполнить"
+        com.volnalabs.tv.data.Prefs.ASPECT_16_9 -> "16:9"
+        com.volnalabs.tv.data.Prefs.ASPECT_4_3 -> "4:3"
+        else -> "Вписать"
+    }
+
     private fun plStatus(p: PlaylistInfo): Triple<String, Int, Int> = when {
         p.failed && !(p.id == Repo.activeId && Repo.playlist.value.channels.isNotEmpty()) -> Triple("Не загрузился", C.ERROR, R.drawable.ic_alert)
         p.id == Repo.activeId -> Triple("Активный", C.T2, R.drawable.ic_check)
@@ -217,10 +227,22 @@ class SettingsActivity : BaseActivity() {
                     Repo.prefs.rememberVolume = !Repo.prefs.rememberVolume
                     toast("Запоминать громкость — " + if (Repo.prefs.rememberVolume) "включено" else "выключено"); render()
                 })
-                out += Item("row", 1, R.drawable.ic_frame, "Убирать чёрные полосы", "Растягивает кадр на весь экран, края могут обрезаться", sw = Repo.prefs.fillScreen, action = {
-                    Repo.prefs.fillScreen = !Repo.prefs.fillScreen
-                    toast("Убирать чёрные полосы — " + if (Repo.prefs.fillScreen) "включено" else "выключено"); render()
-                })
+                val aspectMode = Repo.prefs.aspectMode
+                out += Item("row", 1, R.drawable.ic_frame, "Формат кадра", "Вписать, заполнить экран или задать пропорции 16:9 / 4:3",
+                    value = aspectLabel(aspectMode), action = {
+                        val modes = com.volnalabs.tv.data.Prefs.ASPECT_MODES
+                        val next = modes[(modes.indexOf(Repo.prefs.aspectMode) + 1) % modes.size]
+                        Repo.prefs.aspectMode = next
+                        toast("Формат кадра: " + aspectLabel(next)); render()
+                    })
+                val bufLarge = Repo.prefs.bufferMode == com.volnalabs.tv.data.Prefs.BUFFER_LARGE
+                out += Item("row", 2, R.drawable.ic_clock, "Режим буфера",
+                    if (bufLarge) "Увеличенный запас для нестабильного интернета" else "Быстрое переключение каналов и экономия памяти",
+                    value = if (bufLarge) "Увеличенный" else "Стандартный", action = {
+                        val nextLarge = Repo.prefs.bufferMode != com.volnalabs.tv.data.Prefs.BUFFER_LARGE
+                        Repo.prefs.bufferMode = if (nextLarge) com.volnalabs.tv.data.Prefs.BUFFER_LARGE else com.volnalabs.tv.data.Prefs.BUFFER_STANDARD
+                        toast("Режим буфера: " + if (nextLarge) "увеличенный" else "стандартный"); render()
+                    })
             }
             "app" -> {
                 h1("Приложение")
@@ -359,6 +381,26 @@ class SettingsActivity : BaseActivity() {
         }, ui.lin(0, WRAP, 1f))
     }.also { it.layoutParams = ui.lin(MATCH, WRAP, t = s(24, 12), b = s(8, 4)) }
 
+    private var qrJob: Job? = null
+    private var qrCachedUrl: String = ""
+    private var qrCachedBitmap: Bitmap? = null
+
+    private fun bindQr(img: ImageView, url: String) {
+        if (url.isEmpty()) return
+        if (qrCachedUrl == url && qrCachedBitmap != null) {
+            img.setImageBitmap(qrCachedBitmap)
+            return
+        }
+        img.tag = url
+        qrJob?.cancel()
+        qrJob = scope.launch {
+            val bmp = withContext(Dispatchers.Default) { RemoteInputServer.qr(url, 400) }
+            qrCachedUrl = url
+            qrCachedBitmap = bmp
+            if (img.tag == url) img.setImageBitmap(bmp)
+        }
+    }
+
     /** Карточка «С телефона» справа от разделов (телевизор): код виден сразу. */
     private fun renderQrCard() {
         val show = tv && view in QR_VIEWS
@@ -381,7 +423,7 @@ class SettingsActivity : BaseActivity() {
             addView(ImageView(context).apply {
                 background = u.rect(C.PAPER, 20)
                 u.pad(this, 20, 20, 20, 20)
-                if (serverUrl.isNotEmpty()) setImageBitmap(RemoteInputServer.qr(serverUrl, 400))
+                bindQr(this, serverUrl)
                 contentDescription = "QR-код для телефона"
             }, u.lin(280, 280, t = 28))
             addView(u.text(serverUrl.ifEmpty { "Нет подключения к сети" }, 28, C.T1, 600), u.lin(t = 24))
@@ -394,7 +436,7 @@ class SettingsActivity : BaseActivity() {
         addView(ImageView(context).apply {
             background = ui.rect(C.PAPER, 16)
             ui.pad(this, 24, 24, 24, 24)
-            if (serverUrl.isNotEmpty()) setImageBitmap(RemoteInputServer.qr(serverUrl, 400))
+            bindQr(this, serverUrl)
         }, ui.lin(320, 320))
         addView(ui.text("Наведите камеру на код", 30, C.T1), ui.lin(t = 24))
         addView(ui.text("или откройте в браузере телефона", 26, C.T2), ui.lin(t = 4))
@@ -423,7 +465,7 @@ class SettingsActivity : BaseActivity() {
             val act = i == cat
             val color = if (sel) C.TI else if (act) C.T1 else C.T2
             catsBox.addView(u.row {
-                background = if (sel) u.rect(C.PAPER, 20) else if (act) u.rect(C.S3, 20) else null
+                background = if (sel) u.rect(C.PAPER, 14) else if (act) u.rect(C.S3, 14) else null
                 u.pad(this, 24, 0, 24, 0)
                 val icon = when (id) { "playlists" -> R.drawable.ic_list; "playback" -> R.drawable.ic_volume; "plugins" -> R.drawable.ic_plug; else -> R.drawable.ic_info }
                 addView(u.icon(icon, 36, color), u.lin(36, 36, r = 20))
@@ -466,7 +508,7 @@ class SettingsActivity : BaseActivity() {
                     val i = k
                     val sel = tv && inPane && i == index
                     btnRow.addView(button(it.title, it.icon, sel, it.danger, it.off, it.spin).apply {
-                        if (it.primary && !it.off && !sel) background = u.rect(if (tv) C.S3 else C.PAPER, s(12, 8))
+                        if (it.primary && !it.off && !sel) background = u.rect(if (tv) C.S3 else C.PAPER, s(14, 8), if (tv) C.LINE_CTL else C.ACCENT, if (tv) 2 else 1)
                         if (it.primary && !it.off && !sel && !tv) (getChildAt(childCount - 1) as? TextView)?.setTextColor(C.TI)
                         setOnClickListener { _ -> if (!it.off) { index = i; inPane = true; it.action?.invoke() } }
                     }, if (tv) u.lin(WRAP, 64, r = 16) else u.lin(MATCH, 48, b = 8))
@@ -489,11 +531,11 @@ class SettingsActivity : BaseActivity() {
         val second = if (sel) C.TI2 else C.T2
         return u.row {
             // Телевизор: строка — скруглённая карточка, значок в круглой подложке
-            background = if (sel) u.rect(C.PAPER, s(20, 8)) else if (tv) u.rect(C.S1, 20) else null
+            background = if (sel) u.rect(C.PAPER, s(20, 8), C.ACCENT, if (tv) 2 else 1) else if (tv) u.rect(C.S1, 20, C.LINE, 2) else null
             minimumHeight = u.p(s(104, 56))
             u.pad(this, s(24, 4), s(20, 8), s(32, 4), s(20, 8))
             if (sel) tag = "sel"
-            val chip = if (sel) 0x14141415 else C.S3
+            val chip = if (sel) 0x140A0B0E else C.S3
             when {
                 it.order > 0 && tv -> addView(u.text(it.order.toString(), 28, if (sel) C.TI2 else C.T2).apply { gravity = Gravity.CENTER; background = u.rect(chip, 32) }, u.lin(64, 64, r = 24))
                 it.order > 0 -> addView(u.text(it.order.toString(), 14, C.T3).apply { gravity = Gravity.CENTER }, u.lin(24, WRAP, r = 12))
@@ -551,7 +593,7 @@ class SettingsActivity : BaseActivity() {
             if (it.max > 0) filters = arrayOf(android.text.InputFilter.LengthFilter(it.max))
             isEnabled = busy == null
             alpha = if (busy != null) 0.4f else 1f
-            background = u.rect(if (sel) C.PAPER else C.S2, s(16, 8), if (it.error.isNotEmpty()) C.ERROR else if (sel) C.PAPER else C.LINE_CTL, 2)
+            background = u.rect(if (sel) C.PAPER else C.S2, s(14, 8), if (it.error.isNotEmpty()) C.ERROR else if (sel) C.ACCENT else C.LINE_CTL, 2)
             u.pad(this, s(24, 12), 0, s(24, 12), 0)
             // На телевизоре поле получает фокус только по OK — иначе оно забирает себе кнопки пульта
             if (tv) isFocusable = false else isFocusableInTouchMode = true
@@ -562,7 +604,7 @@ class SettingsActivity : BaseActivity() {
                 override fun afterTextChanged(s: Editable?) { form[it.field] = s.toString(); onFormChanged() }
             })
             setOnFocusChangeListener { v, has ->
-                if (has) { index = i; inPane = true; v.background = u.rect(C.S2, s(16, 8), C.PAPER, 2); (v as EditText).setTextColor(C.T1); v.setHintTextColor(C.T3) }
+                if (has) { index = i; inPane = true; v.background = u.rect(C.S2, s(14, 8), C.ACCENT, 2); (v as EditText).setTextColor(C.T1); v.setHintTextColor(C.T3) }
             }
             setOnEditorActionListener { _, _, _ -> blurField(); move(1); true }
         }
@@ -621,15 +663,19 @@ class SettingsActivity : BaseActivity() {
 
     // ---------------------------------------------------------------- действия
 
+    private var refreshJob: Job? = null
+
     private fun refreshChannels() {
         Repo.refreshAsync(forceEpg = true)
-        scope.launch {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             var seenLoading = false
             Repo.playlistState.collect { st ->
                 if (st is com.volnalabs.tv.data.LoadState.Loading) seenLoading = true
                 else if (seenLoading) {
                     if (st is com.volnalabs.tv.data.LoadState.Ready) toast("Список обновлён · " + chCount(Repo.playlist.value.channels.size), "ok")
                     else if (st is com.volnalabs.tv.data.LoadState.Error) toast("Не удалось обновить список: " + st.message.replaceFirstChar { it.lowercase() } + " Работает прежний список.", "warn")
+                    refreshJob = null
                     throw kotlinx.coroutines.CancellationException()
                 }
             }

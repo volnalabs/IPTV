@@ -47,6 +47,29 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/iptv.apk
 
+      - name: Проверка JS и ES5
+        run: |
+          node --check web/app.js
+          node --check web/boot.js
+          node --check shared/plugin-runtime.js
+          node --check desktop/main.js
+          node --check desktop/preload.js
+          node --check scripts/bundle-web.js
+          node <<'EOF'
+          const fs = require('fs');
+          for (const f of ['web/app.js', 'web/boot.js', 'shared/plugin-runtime.js']) {
+            const s = fs.readFileSync(f, 'utf8')
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .replace(/(^|[^:\\])\/\/.*/gm, '$1')
+              .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, '""');
+            if (/\b(?:const|let)\s+[a-zA-Z_$]/.test(s) || /=>/.test(s) || /`/.test(s)) {
+              console.error('ES6+ syntax detected in ' + f);
+              process.exit(1);
+            }
+          }
+          console.log('JS syntax & ES5 check OK');
+          EOF
+
       # Содержимое веб-версии одним файлом: по нему уже установленные приложения
       # на компьютерах, Samsung и LG обновляются сами, без повторной установки
       - name: Файл обновления для компьютеров, Samsung и LG

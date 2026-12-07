@@ -252,6 +252,8 @@ object Plugins {
         .put("logo", c.logo.orEmpty()).put("tvgId", c.tvgId.orEmpty()).put("tvgName", c.tvgName.orEmpty())
         .put("catchup", c.catchup.orEmpty()).put("catchupDays", c.catchupDays).put("catchupSource", c.catchupSource.orEmpty())
         .put("userAgent", c.userAgent.orEmpty()).put("referrer", c.referrer.orEmpty())
+        .put("epgShiftMs", c.epgShiftMs)
+        .put("headers", JSONObject(c.headers))
 
     /** Пропускает список каналов через плагины. При любой ошибке возвращает исходный список. */
     suspend fun playlist(p: Playlist): Playlist {
@@ -273,8 +275,20 @@ object Plugins {
                     if (url.isEmpty() || name.isEmpty()) continue
                     fun s(k: String) = o.optString(k).takeIf { it.isNotEmpty() && it != "null" }
                     val days = o.optInt("catchupDays", 0)
+                    val hdrsObj = o.optJSONObject("headers")
+                    val hdrs = if (hdrsObj != null && hdrsObj.length() > 0) {
+                        LinkedHashMap<String, String>().also { m ->
+                            val keys = hdrsObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = hdrsObj.optString(k)
+                                if (k.isNotEmpty() && v.isNotEmpty()) m[k] = v
+                            }
+                        }
+                    } else emptyMap()
                     list += Channel(list.size + 1, name, url, s("group") ?: "Без группы", s("logo"), s("tvgId"), s("tvgName"),
-                        s("catchup").takeIf { days > 0 }, days, s("catchupSource"), s("userAgent"), s("referrer"))
+                        s("catchup").takeIf { days > 0 }, days, s("catchupSource"), s("userAgent"), s("referrer"),
+                        o.optLong("epgShiftMs", 0L), hdrs)
                 }
                 if (list.isEmpty()) p else Playlist(list, p.epgUrls)
             }.getOrDefault(p)
