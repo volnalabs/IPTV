@@ -27,49 +27,62 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Токены дизайн-системы Modern TV Solid Dark Tech. Тёмная тема единственная. */
+/** Монохромные токены дизайн-системы IPTV (тёмный графит + серо-белый). */
 object C {
-    const val BG = 0xFF0A0B0E.toInt()
-    const val BG2 = 0xFF12141A.toInt()
-    const val S1 = 0xFF12141A.toInt()
-    const val S2 = 0xFF1A1D25.toInt()
-    const val S3 = 0xFF232732.toInt()
-    const val S3H = 0xFF2B303E.toInt()
-    const val FOCUS_BG = 0xFF242836.toInt()
-    const val DANGER_FOCUS_BG = 0xFF351B20.toInt()
-    const val SCRIM = 0xE00A0B0E.toInt()
-    const val SCRIM_GUIDE = 0xFF0A0B0E.toInt()
+    const val BG = 0xFF0F1013.toInt()
+    const val BG2 = 0xFF121316.toInt()
+    const val S1 = 0xFF121418.toInt()
+    const val S2 = 0xFF1B1D22.toInt()
+    const val S3 = 0xFF262830.toInt()
+    const val S3H = 0xFF2A2D35.toInt()
+    const val TILE = 0xFF32353D.toInt()
+    const val FOCUS_BG = 0xFFFFFFFF.toInt()
+    const val FOCUS_CARD = 0xFF262830.toInt()
+    const val DANGER_FOCUS_BG = 0xFFEF4444.toInt()
+    const val SCRIM = 0xDC0F1013.toInt()
+    const val SCRIM_GUIDE = 0xFF0F1013.toInt()
     const val WHITE = 0xFFFFFFFF.toInt()
+    const val INK = 0xFF0B0C0E.toInt()
+    const val INK_MUTED = 0xFF3A3F4B.toInt()
     const val QR_BG = 0xFFFFFFFF.toInt()
-    const val T1 = 0xFFF5F7FA.toInt()
-    const val T2 = 0xFFA8B0C0.toInt()
-    const val T2_FOCUS = 0xFFC2CAD8.toInt()
-    const val T3 = 0xFF7B8498.toInt()
-    const val TD = 0xFF4F5666.toInt()
-    const val LINE = 0xFF282D3A.toInt()
-    const val LINE_CTL = 0xFF3A4154.toInt()
-    const val ACCENT = 0xFFFF6A4D.toInt()
-    const val ACCENT_BORDER = 0xFFFF8A70.toInt()
-    const val ACCENT_SOFT = 0xFFE88B5A.toInt()
-    const val TRACK = 0xFF282D3A.toInt()
-    const val TRACK_FOCUS = 0xFF3A4154.toInt()
-    const val BUFFER = 0x52F5F7FA
-    const val OSD_TRACK = 0xFF282D3A.toInt()
-    const val OSD_TILE = 0xFF1A1D25.toInt()
-    const val CTL_BTN = 0xFF1A1D25.toInt()
-    const val CTL_SEP = 0xFF282D3A.toInt()
-    const val KEY_ON_VIDEO = 0xFF1A1D25.toInt()
-    const val LOGO_TILE = 0xFF1A1D25.toInt()
-    const val ERROR = 0xFFF87171.toInt()
-    const val ERROR_FOCUS = 0xFFFCA5A5.toInt()
-    const val ERROR_SUBTLE = 0x24F87171
-    const val WARNING = 0xFFFBBF24.toInt()
+    const val T1 = 0xFFF5F6F8.toInt()
+    const val T2 = 0xFF9BA1AE.toInt()
+    const val T2_FOCUS = 0xFFD1D5DB.toInt()
+    const val T3 = 0xFF6B7280.toInt()
+    const val TD = 0xFF4B505C.toInt()
+    const val LINE = 0xFF2E323C.toInt()
+    const val LINE_CTL = 0xFF3A3F4B.toInt()
+    const val ACCENT = 0xFFFFFFFF.toInt()
+    const val ACCENT_BORDER = 0xFFFFFFFF.toInt()
+    const val ACCENT_SOFT = 0xFFD1D5DB.toInt()
+    const val TRACK = 0xFF2E323C.toInt()
+    const val TRACK_FOCUS = 0xFF3A3F4B.toInt()
+    const val BUFFER = 0xFF4B5262.toInt()
+    const val OSD_TRACK = 0x3DFFFFFF
+    const val OSD_TILE = 0xFF1B1D22.toInt()
+    const val CTL_BTN = 0xFF1C2028.toInt()
+    const val CTL_SEP = 0xFF2A2E37.toInt()
+    const val KEY_ON_VIDEO = 0xFF1C2028.toInt()
+    const val LOGO_TILE = 0xFF1B1D22.toInt()
+    const val ERROR = 0xFFEF4444.toInt()
+    const val ERROR_FOCUS = 0xFFFFFFFF.toInt()
+    const val ERROR_SUBTLE = 0x24EF4444
+    const val WARNING = 0xFFD1D5DB.toInt()
     const val SUCCESS = 0xFF34D399.toInt()
-    const val NEW_TEXT = 0xFF0A0B0E.toInt()
+    const val NEW_TEXT = 0xFFFFFFFF.toInt()
 }
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+private val QUALITY_4K_RE = Regex("\\b(4K|UHD|2160)\\b", RegexOption.IGNORE_CASE)
+private val QUALITY_HD_RE = Regex("\\b(HD|FHD|1080)\\b", RegexOption.IGNORE_CASE)
+
+fun chQualityBadge(name: String): String = when {
+    QUALITY_4K_RE.containsMatchIn(name) -> "4K"
+    QUALITY_HD_RE.containsMatchIn(name) -> "HD"
+    else -> ""
+}
 
 /** Переиспользуемый ImageView логотипа: помнит последний ключ, чтобы не перезагружать картинку при рециклинге. */
 class LogoView(ctx: Context) : ImageView(ctx) {
@@ -135,6 +148,19 @@ class Ui(val ctx: Context, val scale: Float) {
         if (lineHeight > 0) setLineSpacing(lineHeight * scale - paint.getFontMetrics(null), 1f)
     }
 
+    /** Номер канала: строго в одну строку, без ellipsize — никогда не обрезается в «1...». */
+    fun numLabel(s: CharSequence, size: Int, color: Int, weight: Int = 700): TextView = TextView(ctx).apply {
+        text = s
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, size * scale)
+        setTextColor(color)
+        typeface = font(weight)
+        fontFeatureSettings = "tnum"
+        includeFontPadding = false
+        maxLines = 1
+        isSingleLine = true
+        ellipsize = null
+    }
+
     fun icon(res: Int, size: Int, color: Int): ImageView = ImageView(ctx).apply {
         setImageResource(res)
         setColorFilter(color)
@@ -144,14 +170,6 @@ class Ui(val ctx: Context, val scale: Float) {
     fun rect(color: Int, radius: Int = 0, stroke: Int = 0, strokeWidth: Int = 0): GradientDrawable = GradientDrawable().apply {
         setColor(color)
         cornerRadius = radius * scale
-        if (strokeWidth > 0) setStroke(p(strokeWidth).coerceAtLeast(1), stroke)
-    }
-
-    /** Прямоугольник со скруглением только справа (для ячеек сетки, начавшихся до левого края окна). */
-    fun rectCut(color: Int, radius: Int, stroke: Int = 0, strokeWidth: Int = 0): GradientDrawable = GradientDrawable().apply {
-        setColor(color)
-        val r = radius * scale
-        cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
         if (strokeWidth > 0) setStroke(p(strokeWidth).coerceAtLeast(1), stroke)
     }
 
@@ -190,19 +208,19 @@ class Ui(val ctx: Context, val scale: Float) {
     }
 
     /** Привязывает логотип канала к переиспользуемому [LogoView] с точным размером декодирования Coil. */
-    fun bindLogo(img: LogoView, ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0) {
+    fun bindLogo(img: LogoView, ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0, withBorder: Boolean = true) {
         val url = ch.logo
-        val key = "${ch.name}|${url.orEmpty()}|$w|$h|$radius|$tile|$inset"
+        val key = "${ch.name}|${url.orEmpty()}|$w|$h|$radius|$tile|$inset|$withBorder"
         if (img.logoKey == key) return
         img.logoKey = key
-        val letters = LetterDrawable(ch.name, 1f, tile).typeface(font(600)).radius(radius * scale)
+        val letters = LetterDrawable(ch.name, 1f, tile, drawBorder = withBorder).typeface(font(700)).radius(radius * scale)
         if (url.isNullOrEmpty()) {
             img.dispose()
             img.background = null
             img.setPadding(0, 0, 0, 0)
             img.setImageDrawable(letters)
         } else {
-            img.background = rect(tile, radius, C.LINE, 1)
+            img.background = if (withBorder) rect(tile, radius, C.LINE, 1) else rect(tile, radius)
             val padPx = if (inset > 0) p(inset) else 0
             img.setPadding(padPx, padPx, padPx, padPx)
             val reqW = (p(w) - padPx * 2).coerceAtLeast(1)
@@ -219,29 +237,39 @@ class Ui(val ctx: Context, val scale: Float) {
     }
 
     /** Логотип канала: буквы на нейтральной графитовой плитке, картинка поверх после загрузки. */
-    fun logo(ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0): ImageView =
-        logoView(w, h).also { bindLogo(it, ch, w, h, radius, tile, inset) }
+    fun logo(ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0, withBorder: Boolean = true): ImageView =
+        logoView(w, h).also { bindLogo(it, ch, w, h, radius, tile, inset, withBorder) }
 
     /** Полоса прогресса: дорожка и заполнение на долю [part]. */
     fun bar(part: Float, track: Int, fill: Int, height: Int): ProgressBarView =
         ProgressBarView(ctx, part, track, fill).apply { minimumHeight = p(height) }
 
-    /** Метка «новое» (pill). */
-    fun newTag(label: String = "новое", size: Int = 20): TextView = text(label, size, C.NEW_TEXT, 600).apply {
-        background = rect(C.ACCENT_SOFT, 999)
+    /** Метка «новое» (монохромная пилюля). */
+    fun newTag(label: String = "новое", size: Int = 18): TextView = text(label, size, C.WHITE, 600).apply {
+        background = rect(C.S3, 999, C.LINE_CTL, 1)
         setPadding(p((size * 0.6f).roundToInt()), p((size * 0.15f).roundToInt()), p((size * 0.6f).roundToInt()), p((size * 0.15f).roundToInt()))
     }
 
-    /** Переключатель: включён — акцент #FF6A4D + белый бегунок, выключен — графитовая дорожка. */
+    /** Переключатель: включён — белая пилюля + тёмный бегунок, выключен — графитовая дорожка. */
     fun switch(on: Boolean, focused: Boolean, w: Int = 72): View = box {
         val h = w * 40 / 72
         val pad = w * 4 / 72
         val knob = h - pad * 2
-        val track = if (on) C.ACCENT else if (focused) C.LINE_CTL else C.S3H
-        val stroke = if (on) 0 else C.LINE_CTL
+        val track = when {
+            on && focused -> C.INK
+            on -> C.WHITE
+            focused -> C.INK_MUTED
+            else -> C.S3
+        }
+        val stroke = if (on) 0 else if (focused) C.INK else C.LINE_CTL
         background = rect(track, h / 2, stroke, if (on) 0 else 1)
         layoutParams = ViewGroup.LayoutParams(p(w), p(h))
-        addView(View(ctx).apply { background = rect(if (on) C.WHITE else C.T1, knob / 2) },
+        val knobColor = when {
+            on && focused -> C.WHITE
+            on -> C.INK
+            else -> C.T1
+        }
+        addView(View(ctx).apply { background = rect(knobColor, knob / 2) },
             fr(knob, knob, Gravity.CENTER_VERTICAL, l = if (on) w - knob - pad else pad))
     }
 }

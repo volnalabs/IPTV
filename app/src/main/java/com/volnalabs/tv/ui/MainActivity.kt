@@ -74,9 +74,9 @@ class Found(val type: String, val ch: Channel? = null, val start: Long = 0, val 
 class FoundSection(val name: String, val note: String, val from: Int, val count: Int, val isNew: String = "", val status: String = "")
 
 /**
- * Главный экран: плеер — корень, всё остальное — слои поверх него (гид, мини-гид, сетка, поиск).
+ * Главный экран: плеер — корень, всё остальное — слои поверх него (гид, живой OSD, панель архива, поиск).
  * Спецификация: docs/design/handoff/SPEC.md. Зоны фокуса те же, что в web-версии (web/app.js):
- * play, ctl, grid, head, groups, channels, epg, date, search, results.
+ * play, ctl, head, groups, channels, epg, date, search, results.
  */
 @OptIn(UnstableApi::class)
 class MainActivity : BaseActivity() {
@@ -122,7 +122,9 @@ class MainActivity : BaseActivity() {
     private var forcedHls = false
     private var forcedDash = false
     private var started = false
-    private var trouble = false
+    private var hadDisconnect = false
+    private var isBuffering = false
+    private var wasNetworkLost = false
     private var lastWarn = 0L
     private val buffers = ArrayList<Long>()
     private var lastBack = 0L
@@ -133,11 +135,13 @@ class MainActivity : BaseActivity() {
     private var lastUrl = ""
     private var activeBufferMode = Prefs.BUFFER_STANDARD
     private var videoNaturalAspect = 0f
+    internal var videoRes = ""
     private var clearTrackOverrides = false
     private var resumeArchivePosMs = -1L
     private var wasPausedBeforeStop = false
     private var stallCount = 0
     private var stallPosMs = -1L
+    private var stallBufMs = -1L
     private var stallSeq = 0
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     internal val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -204,7 +208,7 @@ class MainActivity : BaseActivity() {
         if (cur != null && (rebuilt || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED)) {
             if (arch != null) paused = wasPausedBeforeStop
             cur?.let { start(it) }
-        } else if (cur != null && !paused && (state == "loading" || state == "buffer")) {
+        } else if (cur != null && !paused && (state == "loading" || state == "buffer" || isBuffering)) {
             armStallWatchdog(playSeq)
         }
         (Updater.state.value as? Updater.State.Ready)?.let { offerUpdate(it) }
@@ -213,9 +217,11 @@ class MainActivity : BaseActivity() {
 
     override fun onStop() {
         visible = false
+        isBuffering = false
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(retryTask)
         handler.removeCallbacks(stallTask)
+        handler.removeCallbacks(bufferOverlayTask)
         handler.removeCallbacks(zapTask)
         handler.removeCallbacks(noImageCheck)
         pendingRetry = false
@@ -300,10 +306,10 @@ class MainActivity : BaseActivity() {
     internal fun hideSplash(immediate: Boolean = false) {
         if (splashDone) return
         val shown = SystemClock.uptimeMillis() - createdAt
-        if (!immediate && shown < 1500) { handler.postDelayed({ hideSplash() }, 1500 - shown); return }
+        if (!immediate && shown < 900) { handler.postDelayed({ hideSplash() }, 900 - shown); return }
         splashDone = true
         if (immediate) { splash.visibility = View.GONE; return }
-        splash.animate().alpha(0f).setDuration(240).withEndAction { splash.visibility = View.GONE }.start()
+        splash.animate().alpha(0f).setDuration(180).withEndAction { splash.visibility = View.GONE }.start()
         if (cur != null) showInfo()
         (Updater.state.value as? Updater.State.Ready)?.let { offerUpdate(it) }
     }
@@ -331,10 +337,10 @@ class MainActivity : BaseActivity() {
         val backMs: Int
         val targetBytes: Int
         when {
-            large && !lowRam -> { minMs = 20_000; maxMs = 45_000; playMs = 2_500; rebufMs = 5_000; backMs = 10_000; targetBytes = 48 * 1024 * 1024 }
-            large && lowRam -> { minMs = 12_000; maxMs = 25_000; playMs = 2_000; rebufMs = 4_000; backMs = 4_000; targetBytes = 24 * 1024 * 1024 }
-            !large && lowRam -> { minMs = 6_000; maxMs = 15_000; playMs = 1_200; rebufMs = 2_500; backMs = 2_000; targetBytes = 16 * 1024 * 1024 }
-            else -> { minMs = 10_000; maxMs = 25_000; playMs = 1_500; rebufMs = 3_000; backMs = 5_000; targetBytes = 32 * 1024 * 1024 }
+            large && !lowRam -> { minMs = 25_000; maxMs = 50_000; playMs = 4_500; rebufMs = 9_000; backMs = 10_000; targetBytes = 56 * 1024 * 1024 }
+            large && lowRam -> { minMs = 16_000; maxMs = 30_000; playMs = 4_500; rebufMs = 9_000; backMs = 4_000; targetBytes = 28 * 1024 * 1024 }
+            !large && lowRam -> { minMs = 10_000; maxMs = 20_000; playMs = 2_500; rebufMs = 5_000; backMs = 2_000; targetBytes = 18 * 1024 * 1024 }
+            else -> { minMs = 15_000; maxMs = 30_000; playMs = 2_500; rebufMs = 5_000; backMs = 5_000; targetBytes = 36 * 1024 * 1024 }
         }
         return DefaultLoadControl.Builder()
             .setBufferDurationsMs(minMs, maxMs, playMs, rebufMs)
@@ -373,7 +379,11 @@ class MainActivity : BaseActivity() {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     videoNaturalAspect = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
-                    handler.post { applyAspectMode() }
+                    videoRes = "${videoSize.width} × ${videoSize.height}"
+                    handler.post {
+                        applyAspectMode()
+                        if (t.osdShown()) t.renderTopMeta()
+                    }
                 }
             }
             override fun onRenderedFirstFrame() {
@@ -411,33 +421,46 @@ class MainActivity : BaseActivity() {
         if (started && state == null && player.isPlaying && !hasVideo) showState("noimage")
     }
 
+    /** Дебаунс индикатора буферизации (1.3 с): короткая подгрузка сегмента не мигает оверлеем поверх видео. */
+    private val bufferOverlayTask = Runnable {
+        if (visible && isBuffering && started && !paused && state == null) showState("buffer")
+    }
+
     private val stallTask = Runnable {
         if (!visible || paused || stallSeq != playSeq) return@Runnable
-        if (state != "loading" && state != "buffer") return@Runnable
         if (cur == null) return@Runnable
-        if (player.isPlaying && player.currentPosition > stallPosMs + 500L) {
+        val stuck = state == "loading" || state == "buffer" || isBuffering || player.playbackState == Player.STATE_BUFFERING
+        if (!stuck) return@Runnable
+        val posNow = player.currentPosition
+        val bufNow = player.bufferedPosition
+        // Срабатываем только если одновременно не растёт ни позиция воспроизведения, ни буфер.
+        if (posNow > stallPosMs + 500L || bufNow > stallBufMs + 500L) {
             stallCount = 0
+            if (player.playbackState == Player.STATE_BUFFERING || state == "loading" || state == "buffer") {
+                armStallWatchdog(playSeq)
+            }
             return@Runnable
         }
-        trouble = true
         if (arch == null && stallCount == 0 && started) {
             stallCount = 1
             runCatching {
                 player.seekToDefaultPosition()
                 player.prepare()
             }
-            armStallWatchdog(playSeq, 8_000L)
+            armStallWatchdog(playSeq, 12_000L)
         } else {
             stallCount++
+            hadDisconnect = true
             scheduleReconnect()
         }
     }
 
-    private fun armStallWatchdog(seq: Int, timeoutMs: Long = if (Repo.prefs.bufferMode == Prefs.BUFFER_LARGE) 16_000L else 12_000L) {
+    private fun armStallWatchdog(seq: Int, timeoutMs: Long = if (Repo.prefs.bufferMode == Prefs.BUFFER_LARGE) 18_000L else 14_000L) {
         handler.removeCallbacks(stallTask)
         if (!visible || paused || cur == null) return
         stallSeq = seq
         stallPosMs = player.currentPosition
+        stallBufMs = player.bufferedPosition
         handler.postDelayed(stallTask, timeoutMs)
     }
 
@@ -446,14 +469,26 @@ class MainActivity : BaseActivity() {
         runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
             val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) {
+                    handler.post {
+                        wasNetworkLost = true
+                        if (cur != null) hadDisconnect = true
+                    }
+                }
                 override fun onAvailable(network: Network) {
                     handler.post {
                         val ch = cur
+                        val cameBack = wasNetworkLost
+                        wasNetworkLost = false
                         if (visible && ch != null && (state == "error" || pendingRetry)) {
+                            hadDisconnect = true
                             retries = 0
                             pendingRetry = false
                             stallCount = 0
                             start(ch)
+                        } else if (visible && cameBack && ch != null) {
+                            hadDisconnect = false
+                            toast("Связь восстановлена", "ok")
                         }
                     }
                 }
@@ -484,22 +519,30 @@ class MainActivity : BaseActivity() {
         pendingRetry = false
         stallCount = 0
         started = true
+        isBuffering = false
+        handler.removeCallbacks(bufferOverlayTask)
         handler.removeCallbacks(stallTask)
         showState(null)
         hideSplash()
-        if (trouble) { trouble = false; toast("Связь восстановлена", "ok") }
+        if (hadDisconnect) {
+            hadDisconnect = false
+            wasNetworkLost = false
+            toast("Связь восстановлена", "ok")
+        }
         handler.removeCallbacks(noImageCheck)
         handler.postDelayed(noImageCheck, 5000)
     }
 
     private fun buffering() {
         val now = System.currentTimeMillis()
-        showState("buffer")
+        isBuffering = true
+        handler.removeCallbacks(bufferOverlayTask)
+        if (state == null) handler.postDelayed(bufferOverlayTask, 1_300L)
         armStallWatchdog(playSeq)
         buffers += now
         buffers.removeAll { now - it > 60_000 }
         if (buffers.size >= 3 && now - lastWarn > 5 * 60_000) {
-            lastWarn = now; buffers.clear(); trouble = true
+            lastWarn = now; buffers.clear()
             toast("Поток часто останавливается. Проверьте интернет или выберите другой канал", "warn", ms = 6000)
         }
     }
@@ -507,10 +550,12 @@ class MainActivity : BaseActivity() {
     /** Запись доиграла: следующая передача в записи, если она уже прошла; иначе — эфир. В эфире — переподключение. */
     private fun ended() {
         handler.removeCallbacks(stallTask)
+        handler.removeCallbacks(bufferOverlayTask)
+        isBuffering = false
         val ch = cur ?: return
         val a = arch
         if (a == null) {
-            trouble = true
+            hadDisconnect = true
             scheduleReconnect()
             return
         }
@@ -524,6 +569,7 @@ class MainActivity : BaseActivity() {
     /** Единая точка включения канала: запоминает последний и предыдущий канал, «Недавние», показывает инфо. */
     internal fun play(ch: Channel, programme: Programme?) {
         handler.removeCallbacks(zapTask)
+        handler.removeCallbacks(bufferOverlayTask)
         sel = null
         if (cur != null && cur?.key != ch.key) prev = cur
         val isNew = cur?.key != ch.key || arch != programme
@@ -535,10 +581,13 @@ class MainActivity : BaseActivity() {
             pendingRetry = false
             forcedHls = false
             forcedDash = false
+            hadDisconnect = false
+            isBuffering = false
             stallCount = 0
             resumeArchivePosMs = -1L
             wasPausedBeforeStop = false
             videoNaturalAspect = 0f
+            videoRes = ""
             clearTrackOverrides = true
             buffers.clear()
         }
@@ -553,10 +602,12 @@ class MainActivity : BaseActivity() {
         val programme = arch
         val url = if (programme != null) Catchup.url(ch, programme.start, programme.stop) ?: ch.url else ch.url
         started = false
+        isBuffering = false
         pendingRetry = false
         handler.removeCallbacks(noImageCheck)
         handler.removeCallbacks(retryTask)
         handler.removeCallbacks(stallTask)
+        handler.removeCallbacks(bufferOverlayTask)
         showState("loading")
         val seq = ++playSeq
         if (!Plugins.active) { startPlayback(ch, url, seq); return }
@@ -588,12 +639,13 @@ class MainActivity : BaseActivity() {
         if (isDash) itemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
         else if (isHls) itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
         if (arch == null) {
-            val targetMs = if (Repo.prefs.bufferMode == Prefs.BUFFER_LARGE) 12_000L else 6_000L
+            val targetMs = if (Repo.prefs.bufferMode == Prefs.BUFFER_LARGE) 12_000L else 8_000L
+            // Не ускоряем живой эфир выше 1.0f — иначе плеер упирается в край CDN и голодает каждые 5 с.
             itemBuilder.setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder()
                     .setTargetOffsetMs(targetMs)
-                    .setMinPlaybackSpeed(0.97f)
-                    .setMaxPlaybackSpeed(1.04f)
+                    .setMinPlaybackSpeed(0.98f)
+                    .setMaxPlaybackSpeed(1.0f)
                     .build()
             )
         }
@@ -648,6 +700,9 @@ class MainActivity : BaseActivity() {
     private fun scheduleReconnect() {
         handler.removeCallbacks(retryTask)
         handler.removeCallbacks(stallTask)
+        handler.removeCallbacks(bufferOverlayTask)
+        isBuffering = false
+        hadDisconnect = true
         if (retries < backoffMs.size) {
             val delay = backoffMs[retries] + (SystemClock.uptimeMillis() % 400L)
             retries++
@@ -663,11 +718,13 @@ class MainActivity : BaseActivity() {
 
     private fun handleError(error: PlaybackException) {
         handler.removeCallbacks(stallTask)
+        handler.removeCallbacks(bufferOverlayTask)
+        isBuffering = false
         val ch = cur ?: return
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             player.seekToDefaultPosition()
             player.prepare()
-            armStallWatchdog(playSeq, 10_000L)
+            armStallWatchdog(playSeq, 14_000L)
             return
         }
         // Ссылка без расширения, а внутри HLS или DASH — пробуем принудительно определить формат.
@@ -685,7 +742,7 @@ class MainActivity : BaseActivity() {
                 return
             }
         }
-        trouble = true
+        hadDisconnect = true
         // Сервер ответил 401/403/404/410 — канал недоступен, автоповторов нет
         val code = generateSequence(error as Throwable?) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
@@ -871,12 +928,32 @@ class MainActivity : BaseActivity() {
         if (arch == null) return
         runCatching { player.seekTo((player.currentPosition + sec * 1000L).coerceAtLeast(0)) }
     }
+    internal fun adjArchive(dir: Int): Programme? {
+        val ch = cur ?: return null
+        val a = arch ?: return null
+        val e = epg.forChannel(ch) ?: return null
+        val idx = e.starts.indexOf(a.start)
+        val nextIdx = idx + dir
+        if (idx < 0 || nextIdx < 0 || nextIdx >= e.size) return null
+        val now = System.currentTimeMillis()
+        val from = if (ch.hasArchive) now - ch.catchupDays * DAY else Long.MAX_VALUE
+        val st = e.starts[nextIdx]
+        val sp = e.stops[nextIdx]
+        if (sp > now || st < from) return null
+        return Programme(st, sp, e.titles[nextIdx].ifEmpty { "Без названия" })
+    }
+
     internal fun togglePause() {
         if (arch == null) return
         paused = !paused
         player.playWhenReady = !paused
-        if (paused) handler.removeCallbacks(stallTask)
-        else if (state == "loading" || state == "buffer") armStallWatchdog(playSeq)
+        if (paused) {
+            isBuffering = false
+            handler.removeCallbacks(bufferOverlayTask)
+            handler.removeCallbacks(stallTask)
+        } else if (state == "loading" || state == "buffer" || isBuffering) {
+            armStallWatchdog(playSeq)
+        }
         t.renderArchTag(); if (zone == "ctl") { t.renderCtl(); t.armCtl() }; showInfo()
     }
 
@@ -912,8 +989,10 @@ class MainActivity : BaseActivity() {
         buildMenu()
         if (p.channels.isEmpty()) {
             cur = null
+            isBuffering = false
             handler.removeCallbacks(retryTask)
             handler.removeCallbacks(stallTask)
+            handler.removeCallbacks(bufferOverlayTask)
             handler.removeCallbacks(noImageCheck)
             pendingRetry = false
             player.stop()
@@ -985,12 +1064,11 @@ class MainActivity : BaseActivity() {
         else -> menu.firstOrNull { it.id == id && !it.action }?.list
     }
 
-    /** Меню гида: Поиск, Избранное, Недавние, Все каналы, группы плейлиста в порядке файла. «Настройки» — шестерёнка в шапке. */
+    /** Меню гида: Избранное, Недавние, Все каналы и группы плейлиста. «Поиск» и «Настройки» — в шапке. */
     internal fun buildMenu() {
         val groups = LinkedHashMap<String, ArrayList<Channel>>()
         for (c in playlist.channels) groups.getOrPut(c.group) { ArrayList() }.add(c)
         menu = listOf(
-            MenuItem("search", "Поиск", R.drawable.ic_search, action = true),
             MenuItem("fav", "Избранное", R.drawable.ic_star, favList()),
             MenuItem("recent", "Недавние", R.drawable.ic_history, recentList(), isNew = "recent"),
             MenuItem("all", "Все каналы", R.drawable.ic_tv, playlist.channels),
@@ -1096,7 +1174,6 @@ class MainActivity : BaseActivity() {
         }
         if (zone == "ctl") t.renderCtl()
         if (zone == "results") t.renderSearch()
-        if (zone == "grid") t.renderGrid()
     }
 
     // ---------- поиск: каналы, передачи, записи, группы, плейлисты (SPEC 3.5) ----------
@@ -1254,13 +1331,12 @@ class MainActivity : BaseActivity() {
     }
 
     // ---------- кнопки пульта ----------
-    override fun holdable(): Boolean = !t.numOpen() && (zone == "channels" || zone == "results" || zone == "grid" && t.gridHead < 0 || zone == "play")
+    override fun holdable(): Boolean = !t.numOpen() && (zone == "channels" || zone == "results" || zone == "play")
 
     /** Канал под фокусом в текущем слое (для зелёной, жёлтой и меню действий). */
     internal fun focusedChannel(): Channel? = when (zone) {
         "channels" -> list.getOrNull(ci)
         "epg", "date" -> epgCh
-        "grid" -> t.gridList.getOrNull(t.gridRow)
         "results" -> found.getOrNull(fi)?.ch
         else -> cur
     }
@@ -1271,7 +1347,6 @@ class MainActivity : BaseActivity() {
         when (zone) {
             "channels" -> list.getOrNull(ci)?.let { tuneTo(it, list, menuId) }
             "results" -> found.getOrNull(fi)?.let { resultChoose(it) }
-            "grid" -> if (t.gridHead >= 0) t.keyGrid(Key.OK) else t.gridChoose()
             "play" -> playOk()
             "ctl" -> t.ctlOk()
             "search" -> t.kbPress()
@@ -1294,7 +1369,7 @@ class MainActivity : BaseActivity() {
     /** Удержание OK (650 мс): канал сразу в избранное или из него. */
     override fun onHoldOk(): Boolean {
         val ch = focusedChannel() ?: return false
-        if (zone != "play" && zone != "channels" && zone != "results" && zone != "grid") return false
+        if (zone != "play" && zone != "channels" && zone != "results") return false
         toggleFav(ch)
         return true
     }
@@ -1303,7 +1378,6 @@ class MainActivity : BaseActivity() {
         if (t.numOpen()) { t.numClose(); return }
         when (zone) {
             "ctl" -> t.closeCtl()
-            "grid" -> if (t.gridHead >= 0) { t.gridHead = -1; t.renderGrid() } else t.closeGrid()
             "results" -> { zone = "search"; t.renderSearch() }
             "search" -> t.closeSearch()
             "date" -> { zone = "epg"; t.renderGuide() }
@@ -1348,7 +1422,6 @@ class MainActivity : BaseActivity() {
         }
         when {
             inGuide() -> t.keyGuide(key)
-            zone == "grid" -> t.keyGrid(key)
             zone == "ctl" && t.keyCtl(key) -> Unit
             else -> when (key) {
                 Key.LEFT -> when {

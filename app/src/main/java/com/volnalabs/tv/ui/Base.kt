@@ -70,15 +70,15 @@ abstract class BaseActivity : Activity() {
     fun toast(text: String, kind: String = "", action: ToastAction? = null, ms: Long = 0) {
         toastAction?.expire?.invoke()
         toastAction = action
-        val icon = when (kind) { "ok" -> R.drawable.ic_check to C.SUCCESS; "err" -> R.drawable.ic_alert to C.ERROR; "warn" -> R.drawable.ic_warning to C.WARNING
-            "fav" -> R.drawable.ic_star_filled to C.ACCENT; else -> null }
+        val icon = when (kind) { "ok" -> R.drawable.ic_check to C.SUCCESS; "err" -> R.drawable.ic_alert to C.ERROR; "warn" -> R.drawable.ic_warning to C.T2_FOCUS
+            "fav" -> R.drawable.ic_star_filled to C.WHITE; else -> null }
         val u = ui
         val box = u.row {
-            background = u.rect(C.S2, 999, C.LINE_CTL, 2)
+            background = u.rect(C.S1, 999, C.LINE_CTL, 1)
             u.pad(this, 36, 16, 36, 16)
-            minimumHeight = u.p(76)
-            if (icon != null) addView(u.icon(icon.first, 34, icon.second), u.lin(34, 34, r = 16))
-            addView(u.text(text + if (action != null) " · OK — " + action.label.lowercase() else "", 28, C.T1, 500, lines = 3, lineHeight = 38), u.lin(WRAP, WRAP, 1f))
+            minimumHeight = u.p(72)
+            if (icon != null) addView(u.icon(icon.first, 32, icon.second), u.lin(32, 32, r = 16))
+            addView(u.text(text + if (action != null) " · OK — " + action.label.lowercase() else "", 26, C.T1, 500, lines = 3, lineHeight = 36), u.lin(WRAP, WRAP, 1f))
         }
         toastLayer.removeAllViews()
         val top = toastOnTop
@@ -128,16 +128,16 @@ abstract class BaseActivity : Activity() {
         val row = u.row()
         dialogRow = row
         val box = u.col {
-            background = u.rect(C.S2, 24, C.LINE, 2)
+            background = u.rect(C.S1, 22, C.LINE, 1)
             isClickable = true
             u.pad(this, 48, 44, 48, 44)
-            addView(u.text(title, 42, C.T1, 600, lines = 3, lineHeight = 50), u.lin(MATCH, WRAP, b = 16))
-            addView(u.text(text, 28, C.T2, lines = 8, lineHeight = 38), u.lin(MATCH, WRAP))
-            if (progress >= 0) addView(u.bar(progress, C.TRACK, C.ACCENT, 6).also { dialogProgress = it }, u.lin(MATCH, 6, t = 28))
+            addView(u.text(title, 40, C.WHITE, 600, lines = 3, lineHeight = 48), u.lin(MATCH, WRAP, b = 16))
+            addView(u.text(text, 26, C.T2, lines = 8, lineHeight = 36), u.lin(MATCH, WRAP))
+            if (progress >= 0) addView(u.bar(progress, C.TRACK, C.WHITE, 4).also { dialogProgress = it }, u.lin(MATCH, 4, t = 28))
             addView(row, u.lin(MATCH, WRAP, t = 36))
         }
         dialogLayer.removeAllViews()
-        dialogLayer.addView(box, FrameLayout.LayoutParams(u.p(960), WRAP, Gravity.CENTER))
+        dialogLayer.addView(box, FrameLayout.LayoutParams(u.p(940), WRAP, Gravity.CENTER))
         dialogLayer.visibility = View.VISIBLE
         renderDialog()
     }
@@ -147,7 +147,7 @@ abstract class BaseActivity : Activity() {
         row.removeAllViews()
         dialogButtons.forEachIndexed { i, b ->
             row.addView(button(b.title, b.icon, i == dialogIndex, b.danger, primary = b.primary).apply { setOnClickListener { if (!dialogBusy) b.action() } },
-                ui.lin(WRAP, 64, r = 16))
+                ui.lin(WRAP, 60, r = 14))
         }
     }
 
@@ -157,36 +157,34 @@ abstract class BaseActivity : Activity() {
         onLayerClosed()
     }
 
-    /** Кнопка: фокус — #242836 + рамка 3px #FF6A4D + #F5F7FA; главная кнопка в фокусе — #FF6A4D + #FFFFFF. */
+    /** Монохромная пилюльная кнопка: в фокусе — белая #FFFFFF с тёмным текстом #0B0C0E (опасная — #EF4444). */
     fun button(title: String, icon: Int = 0, focused: Boolean = false, danger: Boolean = false, off: Boolean = false, spin: Boolean = false, primary: Boolean = false): LinearLayout {
         val u = ui
         val color = when {
             off -> C.TD
             danger -> if (focused) C.WHITE else C.ERROR
-            primary && focused -> C.WHITE
-            focused -> C.T1
+            focused -> C.INK
             else -> C.T1
         }
         val iconColor = when {
             off -> C.TD
-            danger -> if (focused) C.ERROR_FOCUS else C.ERROR
-            primary && focused -> C.WHITE
-            focused -> C.T1
+            danger -> if (focused) C.WHITE else C.ERROR
+            focused -> C.INK
             else -> C.T2
         }
         return u.row(Gravity.CENTER) {
             background = when {
-                off -> u.rect(0, 16, C.LINE, 1)
-                danger && focused -> u.rect(C.DANGER_FOCUS_BG, 16, C.ERROR, 3)
-                primary && focused -> u.rect(C.ACCENT, 16, C.ACCENT_BORDER, 2)
-                focused -> u.rect(C.FOCUS_BG, 16, C.ACCENT, 3)
-                primary -> u.rect(C.S3, 16, C.ACCENT_SOFT, 2)
-                else -> u.rect(C.S3, 16, C.LINE, 1)
+                off -> u.rect(0, 999, C.S3, 1)
+                danger && focused -> u.rect(C.DANGER_FOCUS_BG, 999, C.ERROR, 2)
+                focused -> u.rect(C.WHITE, 999, C.WHITE, 2)
+                danger -> u.rect(C.CTL_BTN, 999, 0x59EF4444, 2)
+                primary -> u.rect(C.S3, 999, C.LINE_CTL, 2)
+                else -> u.rect(C.CTL_BTN, 999, C.LINE, 2)
             }
-            u.pad(this, 32, 0, 32, 0)
-            if (spin) addView(Spinner(ctx = context, stroke = u.p(4).toFloat()), u.lin(34, 34, r = 16))
-            else if (icon != 0) addView(u.icon(icon, 34, iconColor), u.lin(34, 34, r = 16))
-            addView(u.text(title, 28, color, if (focused || primary) 600 else 500))
+            u.pad(this, 28, 0, 28, 0)
+            if (spin) addView(Spinner(ctx = context, stroke = u.p(4).toFloat()), u.lin(32, 32, r = 14))
+            else if (icon != 0) addView(u.icon(icon, 30, iconColor), u.lin(30, 30, r = 14))
+            addView(u.text(title, 26, color, if (focused || primary) 600 else 500))
             contentDescription = title
         }
     }
@@ -204,7 +202,7 @@ abstract class BaseActivity : Activity() {
         popItems = items; popTitle = title
         popIndex = focus
         while (popIndex < items.size - 1 && (items[popIndex].sep || items[popIndex].off)) popIndex++
-        val box = u.col { background = u.rect(C.S2, 22, C.LINE_CTL, 2); isClickable = true; u.pad(this, 14, 14, 14, 14) }
+        val box = u.col { background = u.rect(0xFF14161B.toInt(), 20, C.LINE, 1); isClickable = true; u.pad(this, 12, 12, 12, 12) }
         popBox = box
         popLayer.removeAllViews()
         popLayer.addView(box, FrameLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = u.p(x); topMargin = u.p(y) })
@@ -216,24 +214,34 @@ abstract class BaseActivity : Activity() {
         val box = popBox ?: return
         val u = ui
         box.removeAllViews()
-        box.minimumWidth = u.p(520)
-        if (popTitle.isNotEmpty()) box.addView(u.text(popTitle, 24, C.T3, 500).apply { u.pad(this, 22, 10, 22, 10) })
+        box.minimumWidth = u.p(500)
+        if (popTitle.isNotEmpty()) box.addView(u.text(popTitle, 22, C.T3, 500).apply { u.pad(this, 20, 10, 20, 8) })
         popItems.forEachIndexed { i, it ->
-            if (it.sep) { box.addView(View(this).apply { setBackgroundColor(C.LINE) }, u.lin(MATCH, 1, l = 14, t = 8, r = 14, b = 8)); return@forEachIndexed }
+            if (it.sep) { box.addView(View(this).apply { setBackgroundColor(C.S3) }, u.lin(MATCH, 1, l = 14, t = 8, r = 14, b = 8)); return@forEachIndexed }
             val sel = i == popIndex
-            val main = if (it.off) C.TD else if (it.danger) (if (sel) C.WHITE else C.ERROR) else if (sel) C.T1 else C.T1
-            val second = if (it.off) C.TD else if (it.danger) (if (sel) C.ERROR_FOCUS else C.ERROR) else if (sel) C.T2_FOCUS else C.T2
+            val main = when {
+                it.off -> C.TD
+                it.danger -> if (sel) C.WHITE else C.ERROR
+                sel -> C.INK
+                else -> C.T1
+            }
+            val second = when {
+                it.off -> C.TD
+                it.danger -> if (sel) C.WHITE else C.ERROR
+                sel -> C.INK
+                else -> C.T2
+            }
             box.addView(u.row {
-                if (sel) background = if (it.danger) u.rect(C.DANGER_FOCUS_BG, 14, C.ERROR, 3) else u.rect(C.FOCUS_BG, 14, C.ACCENT, 3)
-                u.pad(this, 22, 0, 22, 0)
-                addView(if (it.icon != 0) u.icon(it.icon, 34, if (sel && !it.danger) C.ACCENT else second) else View(context), u.lin(34, 34, r = 20))
-                addView(u.text(it.title, 28, main, if (sel) 600 else 400), u.lin(0, WRAP, 1f))
-                if (it.sub.isNotEmpty()) addView(u.text(it.sub, 24, if (sel) C.T2_FOCUS else C.T3), u.lin(l = 16))
+                if (sel) background = if (it.danger) u.rect(C.ERROR, 14) else u.rect(C.WHITE, 14)
+                u.pad(this, 20, 0, 20, 0)
+                addView(if (it.icon != 0) u.icon(it.icon, 30, second) else View(context), u.lin(30, 30, r = 18))
+                addView(u.text(it.title, 26, main, if (sel) 600 else 400), u.lin(0, WRAP, 1f))
+                if (it.sub.isNotEmpty()) addView(u.text(it.sub, 22, if (sel) C.INK_MUTED else C.T3), u.lin(l = 14))
                 if (it.toggle != null) addView(u.switch(it.toggle, sel, 72), u.lin(72, 40, l = 16))
-                if (it.key.isNotEmpty()) addView(u.text(it.key, 22, second), u.lin(l = 32))
+                if (it.key.isNotEmpty()) addView(u.text(it.key, 20, if (sel) C.INK_MUTED else C.T2), u.lin(l = 28))
                 contentDescription = it.title
                 setOnClickListener { _ -> if (!it.off) { popIndex = i; popChoose() } }
-            }, u.lin(MATCH, 70, b = 4))
+            }, u.lin(MATCH, 64, b = 4))
         }
     }
 

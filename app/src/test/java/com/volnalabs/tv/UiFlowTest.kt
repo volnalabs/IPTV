@@ -87,10 +87,11 @@ class UiFlowTest : UiTestBase() {
         assertFalse(a.t.numOpen())
         assertEquals(10, a.cur?.number)
 
-        // Номер без ведущих нулей
+        // Номер без ведущих нулей и без обрезки (ellipsize == null)
         a.showInfo()
         assertTrue(textOnScreen(a.t.osd).contains("10"))
         assertFalse(textOnScreen(a.t.osd).contains("010"))
+        assertTrue("номер канала в OSD не должен иметь ellipsize", findTextView(a.t.osd, "10")?.ellipsize == null)
         // ◀ в эфире — гид целиком (мини-гида и панели кнопок в эфире нет)
         a.showState(null) // тестовые потоки не играют: без этого OK нажал бы кнопку блока ошибки
         a.key(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -103,21 +104,22 @@ class UiFlowTest : UiTestBase() {
         assertEquals("channels", a.zone)
         assertEquals(a.cur?.key, a.list[a.ci].key)
         assertTrue("в разметке не больше пяти плиток", a.t.gChans.childCount <= 5 + 2)
-        // ▲ с «Поиска» — шапка: плейлист один, поэтому фокус сразу на шестерёнке «Настройки»; ◀ на неё же
+        // ▲ с «Избранного» — шапка: плейлист один, поэтому фокус сразу на «Поиске» (1); ▶ — шестерёнка «Настройки» (2)
         a.key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals("groups", a.zone)
         assertTrue("«Настройки» в меню больше нет", a.menu.none { it.id == "settings" })
+        assertTrue("«Поиск» вынесен в шапку", a.menu.none { it.id == "search" })
         a.key(KeyEvent.KEYCODE_DPAD_UP, 10)
         assertEquals(0, a.gi)
         assertEquals("head", a.zone)
-        assertEquals(1, a.t.headIndex) // «Телепрограмма»; ▶ — шестерёнка «Настройки»
+        assertEquals(1, a.t.headIndex) // «Поиск»; ▶ — шестерёнка «Настройки»
         a.key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals(1, a.t.headIndex)
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(2, a.t.headIndex)
         a.key(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals("groups", a.zone)
-        a.key(KeyEvent.KEYCODE_DPAD_DOWN, 3) // «Все каналы»
+        a.key(KeyEvent.KEYCODE_DPAD_DOWN, 2) // «Все каналы» (0=Избранное, 1=Недавние, 2=Все каналы)
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("channels", a.zone)
         a.key(KeyEvent.KEYCODE_DPAD_DOWN, 2)
@@ -174,8 +176,8 @@ class UiFlowTest : UiTestBase() {
         assertTrue(Repo.prefs.recent.isNotEmpty())
     }
 
-    /** Сценарий 7 и сетка: поиск передачи по телепрограмме, сетка «каналы × время». */
-    @Test fun searchAndGrid() {
+    /** Сценарий 7: поиск передачи по телепрограмме и переход в поиск из шапки гида. */
+    @Test fun searchAndHeader() {
         legacyPlaylist()
         val a = main()
         a.key(KeyEvent.KEYCODE_PROG_RED)
@@ -214,19 +216,16 @@ class UiFlowTest : UiTestBase() {
         assertTrue(a.toastText.endsWith("убран из избранного"))
         assertEquals("play", a.zone)
 
-        // Кнопка «Телепрограмма» в шапке гида: ◀ → гид, ◀ → меню, ▲ → шапка (фокус на сетке), OK → сетка
+        // Кнопка «Поиск» в шапке гида: ◀ → гид, ◀ → меню, ▲ → шапка (фокус на Поиске), OK → поиск, BACK → шапка
         a.key(KeyEvent.KEYCODE_DPAD_LEFT); a.key(KeyEvent.KEYCODE_DPAD_LEFT)
         a.key(KeyEvent.KEYCODE_DPAD_UP, 10)
         assertEquals("head", a.zone)
         assertEquals(1, a.t.headIndex)
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals("grid", a.zone)
-        val cells = countCells(a.t.grid)
-        assertTrue("в сетке не больше 72 ячеек: $cells", cells in 1..72)
-        a.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        a.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+        assertEquals("search", a.zone)
         a.key(KeyEvent.KEYCODE_BACK)
         assertEquals("head", a.zone)
+        assertEquals(1, a.t.headIndex)
         assertTrue(a.t.guideShown())
         a.key(KeyEvent.KEYCODE_BACK)
         a.key(KeyEvent.KEYCODE_BACK)
@@ -363,13 +362,14 @@ class UiFlowTest : UiTestBase() {
         return sb.toString()
     }
 
-    private fun countCells(v: View): Int {
-        var n = 0
-        fun walk(x: View) {
-            if (x.tag == "cell") n++
-            if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i))
+    private fun findTextView(v: View, exact: String): android.widget.TextView? {
+        if (v.visibility != View.VISIBLE) return null
+        if (v is android.widget.TextView && v.text.toString() == exact) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) {
+                findTextView(v.getChildAt(i), exact)?.let { return it }
+            }
         }
-        walk(v)
-        return n
+        return null
     }
 }
