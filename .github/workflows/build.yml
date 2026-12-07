@@ -42,14 +42,20 @@ jobs:
 
       - name: Тесты Android TV (ParsersTest + UiFlowTest)
         run: |
-          if ! ./gradlew :app:testDebugUnitTest --tests '*ParsersTest*' --tests '*UiFlowTest*' --info > /tmp/gradle-test.log 2>&1; then
-            tail -n 120 /tmp/gradle-test.log
-            grep -E '(^e: |FAILED|AssertionError|AssertionFailedError|Exception|Не дождались|Unresolved reference)' /tmp/gradle-test.log | head -n 12 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+          if ! ./gradlew :app:testDebugUnitTest --tests '*ParsersTest*' --tests '*UiFlowTest*'; then
+            python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              root = ET.parse(path).getroot()
+              for tc in root.findall('testcase'):
+                  for fail in list(tc.findall('failure')) + list(tc.findall('error')):
+                      msg = (fail.attrib.get('message') or '').replace('\n', ' ')[:300]
+                      lines = [l.strip() for l in (fail.text or '').splitlines() if l.strip()]
+                      loc = ' ; '.join([l for l in lines if 'com.volnalabs.tv' in l][:3]) or (lines[0] if lines else '')
+                      print(f"::error::{tc.attrib.get('classname')}.{tc.attrib.get('name')}: {msg} | {loc}")
+          PY
             exit 1
           fi
-          tail -n 30 /tmp/gradle-test.log
 
       - name: Android TV
         run: |
