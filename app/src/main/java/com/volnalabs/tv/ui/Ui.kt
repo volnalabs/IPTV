@@ -27,7 +27,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Токены дизайн-системы Solid Dark Tech (Вариант B). Тёмная тема единственная. */
+/** Токены дизайн-системы Modern TV Solid Dark Tech. Тёмная тема единственная. */
 object C {
     const val BG = 0xFF0A0B0E.toInt()
     const val BG2 = 0xFF12141A.toInt()
@@ -35,32 +35,33 @@ object C {
     const val S2 = 0xFF1A1D25.toInt()
     const val S3 = 0xFF232732.toInt()
     const val S3H = 0xFF2B303E.toInt()
-    const val SCRIM = 0xDB0A0B0E.toInt()
+    const val FOCUS_BG = 0xFF242836.toInt()
+    const val DANGER_FOCUS_BG = 0xFF351B20.toInt()
+    const val SCRIM = 0xE00A0B0E.toInt()
     const val SCRIM_GUIDE = 0xFF0A0B0E.toInt()
-    const val T1 = 0xFFF3F5F8.toInt()
+    const val WHITE = 0xFFFFFFFF.toInt()
+    const val QR_BG = 0xFFFFFFFF.toInt()
+    const val T1 = 0xFFF5F7FA.toInt()
     const val T2 = 0xFFA8B0C0.toInt()
+    const val T2_FOCUS = 0xFFC2CAD8.toInt()
     const val T3 = 0xFF7B8498.toInt()
     const val TD = 0xFF4F5666.toInt()
-    const val TI = 0xFF0A0B0E.toInt()
-    const val TI2 = 0xFF3A4154.toInt()
     const val LINE = 0xFF282D3A.toInt()
     const val LINE_CTL = 0xFF3A4154.toInt()
-    const val PAPER = 0xFFF3F5F8.toInt()
     const val ACCENT = 0xFFFF6A4D.toInt()
+    const val ACCENT_BORDER = 0xFFFF8A70.toInt()
     const val ACCENT_SOFT = 0xFFE88B5A.toInt()
-    const val ACCENT_RING = 0xA6E88B5A.toInt()
-    const val ACCENT_ON_PAPER = 0xFFC43C20.toInt()
-    const val TRACK = 0x29F3F5F8
-    const val TRACK_ON_PAPER = 0x290A0B0E
-    const val BUFFER = 0x52F3F5F8
-    const val OSD_TRACK = 0x3DF3F5F8
-    const val OSD_TILE = 0xFF181B23.toInt()
-    const val CTL_BTN = 0xE01A1D25.toInt()
+    const val TRACK = 0xFF282D3A.toInt()
+    const val TRACK_FOCUS = 0xFF3A4154.toInt()
+    const val BUFFER = 0x52F5F7FA
+    const val OSD_TRACK = 0xFF282D3A.toInt()
+    const val OSD_TILE = 0xFF1A1D25.toInt()
+    const val CTL_BTN = 0xFF1A1D25.toInt()
     const val CTL_SEP = 0xFF282D3A.toInt()
-    const val KEY_ON_VIDEO = 0xDB1A1D25.toInt()
-    const val LOGO_TILE = 0xFF181B23.toInt()
+    const val KEY_ON_VIDEO = 0xFF1A1D25.toInt()
+    const val LOGO_TILE = 0xFF1A1D25.toInt()
     const val ERROR = 0xFFF87171.toInt()
-    const val ERROR_ON_PAPER = 0xFFB91C1C.toInt()
+    const val ERROR_FOCUS = 0xFFFCA5A5.toInt()
     const val ERROR_SUBTLE = 0x24F87171
     const val WARNING = 0xFFFBBF24.toInt()
     const val SUCCESS = 0xFF34D399.toInt()
@@ -102,8 +103,8 @@ class ProgressBarView(ctx: Context, part: Float, track: Int, fill: Int) : View(c
 }
 
 /**
- * Помощник для сборки экранов из обычных View. Размеры задаются в единицах макета:
- * на телевизоре — px холста 1920×1080 (scale = ширина экрана ÷ 1920), на телефоне — dp (scale = плотность).
+ * Помощник для сборки ТВ-экранов из обычных View. Размеры задаются в px холста 1920×1080
+ * (scale = min(ширина ÷ 1920, высота ÷ 1080)).
  */
 class Ui(val ctx: Context, val scale: Float) {
     val isLowRam: Boolean = runCatching {
@@ -182,7 +183,7 @@ class Ui(val ctx: Context, val scale: Float) {
 
     fun pad(v: View, l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0) = v.setPadding(p(l), p(t), p(r), p(b))
 
-    /** Пустой переиспользуемый контейнер логотипа для пулов и RecyclerView. */
+    /** Пустой переиспользуемый контейнер логотипа для пулов ТВ-слоёв. */
     fun logoView(w: Int, h: Int): LogoView = LogoView(ctx).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         layoutParams = ViewGroup.LayoutParams(p(w), p(h))
@@ -225,21 +226,22 @@ class Ui(val ctx: Context, val scale: Float) {
     fun bar(part: Float, track: Int, fill: Int, height: Int): ProgressBarView =
         ProgressBarView(ctx, part, track, fill).apply { minimumHeight = p(height) }
 
-    /** Метка «новое». */
+    /** Метка «новое» (pill). */
     fun newTag(label: String = "новое", size: Int = 20): TextView = text(label, size, C.NEW_TEXT, 600).apply {
-        background = rect(C.ACCENT_SOFT, (size * 0.3f).roundToInt())
-        setPadding(p(size / 2), p(size / 10), p(size / 2), p(size / 10))
+        background = rect(C.ACCENT_SOFT, 999)
+        setPadding(p((size * 0.6f).roundToInt()), p((size * 0.15f).roundToInt()), p((size * 0.6f).roundToInt()), p((size * 0.15f).roundToInt()))
     }
 
-    /** Переключатель: включён — тёплый акцент #FF6A4D, выключен — графитовая дорожка. onPaper — внутри строки в фокусе. */
-    fun switch(on: Boolean, onPaper: Boolean, w: Int = 72): View = box {
+    /** Переключатель: включён — акцент #FF6A4D + белый бегунок, выключен — графитовая дорожка. */
+    fun switch(on: Boolean, focused: Boolean, w: Int = 72): View = box {
         val h = w * 40 / 72
         val pad = w * 4 / 72
         val knob = h - pad * 2
-        val track = if (onPaper) (if (on) C.ACCENT else 0x2E0A0B0E) else if (on) C.ACCENT else C.S3H
-        background = rect(track, h / 2)
+        val track = if (on) C.ACCENT else if (focused) C.LINE_CTL else C.S3H
+        val stroke = if (on) 0 else C.LINE_CTL
+        background = rect(track, h / 2, stroke, if (on) 0 else 1)
         layoutParams = ViewGroup.LayoutParams(p(w), p(h))
-        addView(View(ctx).apply { background = rect(if (onPaper) (if (on) C.PAPER else C.TI2) else if (on) C.TI else C.T1, knob / 2) },
+        addView(View(ctx).apply { background = rect(if (on) C.WHITE else C.T1, knob / 2) },
             fr(knob, knob, Gravity.CENTER_VERTICAL, l = if (on) w - knob - pad else pad))
     }
 }

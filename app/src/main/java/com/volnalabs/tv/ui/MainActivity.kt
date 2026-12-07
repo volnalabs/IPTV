@@ -3,7 +3,6 @@ package com.volnalabs.tv.ui
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -86,8 +85,7 @@ class MainActivity : BaseActivity() {
     internal lateinit var player: ExoPlayer
     internal lateinit var playerView: PlayerView
     internal lateinit var splash: SplashView
-    internal var touchUi: TouchUi? = null
-    /** Слои телевизора; на телефоне и планшете не создаются. */
+    /** Слои телевизора (ТВ-интерфейс 1920×1080). */
     internal val t by lazy { TvLayers(this) }
 
     // ---------- состояние ----------
@@ -166,7 +164,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    override val toastOnTop: Boolean get() = tv && (zone == "play" || zone == "ctl")
+    override val toastOnTop: Boolean get() = zone == "play" || zone == "ctl"
 
     // ---------- жизненный цикл ----------
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,7 +173,7 @@ class MainActivity : BaseActivity() {
         playerView = PlayerView(this).apply { useController = false; setShutterBackgroundColor(0xFF000000.toInt()); isFocusable = false }
         root.addView(playerView, FrameLayout.LayoutParams(MATCH, MATCH))
         setupPlayer()
-        if (tv) t.build() else touchUi = TouchUi(this).also { it.build() }
+        t.build()
         splash = SplashView(this)
         root.addView(splash.apply { setBackgroundColor(C.BG) }, FrameLayout.LayoutParams(MATCH, MATCH))
         setupOverlays()
@@ -185,7 +183,7 @@ class MainActivity : BaseActivity() {
         scope.launch { Repo.epg.collect { onEpg(it) } }
         scope.launch { Repo.epgState.collect { onEpgState(it) } }
         scope.launch { Repo.playlistState.collect { onPlaylistState(it) } }
-        scope.launch { Repo.playlists.collect { if (tv && inGuide()) t.renderGuide(); touchUi?.onPlaylists() } }
+        scope.launch { Repo.playlists.collect { if (inGuide()) t.renderGuide() } }
         scope.launch { Updater.state.collect { if (it is Updater.State.Ready && visible) offerUpdate(it) } }
 
         if (Repo.active == null) { hideSplash(immediate = true); openOnboarding() }
@@ -210,7 +208,7 @@ class MainActivity : BaseActivity() {
             armStallWatchdog(playSeq)
         }
         (Updater.state.value as? Updater.State.Ready)?.let { offerUpdate(it) }
-        if (tv) t.renderZone()
+        t.renderZone()
     }
 
     override fun onStop() {
@@ -242,11 +240,6 @@ class MainActivity : BaseActivity() {
         playerView.player = null
         player.release()
         super.onDestroy()
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        touchUi?.layout()
     }
 
     /** Возвращаем громкость и формат картинки такими, какими они были при прошлом просмотре. */
@@ -292,7 +285,7 @@ class MainActivity : BaseActivity() {
     private var offered: String? = null
     private fun offerUpdate(ready: Updater.State.Ready) {
         if (offered == ready.version || Updater.postponed == ready.version || !splashDone) return
-        if (tv && zone != "play") return // не перебиваем выбор канала
+        if (zone != "play") return // не перебиваем выбор канала
         offered = ready.version
         startActivity(Intent(this, UpdateActivity::class.java))
     }
@@ -317,7 +310,7 @@ class MainActivity : BaseActivity() {
 
     private val ticker = object : Runnable {
         override fun run() {
-            if (tv) t.tick() else touchUi?.tick()
+            t.tick()
             handler.postDelayed(this, 1000)
         }
     }
@@ -553,7 +546,7 @@ class MainActivity : BaseActivity() {
         Repo.prefs.addRecent(ch.key)
         updateRecentMenu()
         start(ch)
-        if (tv) { hideZap(); t.renderArchTag(); showInfo() } else touchUi?.onPlay()
+        hideZap(); t.renderArchTag(); showInfo()
     }
 
     private fun start(ch: Channel) {
@@ -805,7 +798,7 @@ class MainActivity : BaseActivity() {
         val items = tracks.map { opt ->
             PopItem(opt.label, if (opt.selected) R.drawable.ic_check else 0) { selectAudioTrack(opt) }
         }
-        openPop("Аудиодорожка", items, if (tv) 1280 else 0, if (tv) 160 else 0, tracks.indexOfFirst { it.selected }.coerceAtLeast(0))
+        openPop("Аудиодорожка", items, 1280, 160, tracks.indexOfFirst { it.selected }.coerceAtLeast(0))
     }
 
     internal fun openSubtitleMenu() {
@@ -821,7 +814,7 @@ class MainActivity : BaseActivity() {
             items += PopItem(opt.label, if (!disabled && opt.selected) R.drawable.ic_check else 0) { selectSubtitleTrack(opt) }
         }
         val focus = if (disabled) 0 else (tracks.indexOfFirst { it.selected } + 1).coerceAtLeast(0)
-        openPop("Субтитры", items, if (tv) 1280 else 0, if (tv) 160 else 0, focus)
+        openPop("Субтитры", items, 1280, 160, focus)
     }
 
     internal fun openStreamOptions() {
@@ -846,7 +839,7 @@ class MainActivity : BaseActivity() {
                     toast("Формат кадра: " + aspectLabel(mode))
                 }
             }
-            openPop("Формат кадра", aspectItems, if (tv) 1280 else 0, if (tv) 160 else 0, Prefs.ASPECT_MODES.indexOf(curAspect).coerceAtLeast(0))
+            openPop("Формат кадра", aspectItems, 1280, 160, Prefs.ASPECT_MODES.indexOf(curAspect).coerceAtLeast(0))
         }
         val large = Repo.prefs.bufferMode == Prefs.BUFFER_LARGE
         items += PopItem("Режим буфера", R.drawable.ic_clock, sub = if (large) "Увеличенный" else "Стандартный") {
@@ -854,9 +847,9 @@ class MainActivity : BaseActivity() {
                 PopItem("Стандартный", if (!large) R.drawable.ic_check else 0, sub = "быстрое переключение") { setBufferMode(Prefs.BUFFER_STANDARD) },
                 PopItem("Увеличенный", if (large) R.drawable.ic_check else 0, sub = "для нестабильной сети") { setBufferMode(Prefs.BUFFER_LARGE) },
             )
-            openPop("Режим буфера", bufItems, if (tv) 1280 else 0, if (tv) 160 else 0, if (large) 1 else 0)
+            openPop("Режим буфера", bufItems, 1280, 160, if (large) 1 else 0)
         }
-        openPop("Параметры потока", items, if (tv) 1280 else 0, if (tv) 160 else 0)
+        openPop("Параметры потока", items, 1280, 160)
     }
 
     private fun setBufferMode(mode: String) {
@@ -870,7 +863,7 @@ class MainActivity : BaseActivity() {
 
     internal fun retryPlay() { cur?.let { retries = 0; forcedHls = false; forcedDash = false; stallCount = 0; start(it) } }
     internal fun goLive() { cur?.let { play(it, null); toast("Прямой эфир") } }
-    internal fun playPrev() { val p = prev ?: return; val ch = playlist.byKey[p.key] ?: p; if (tv) t.closeCtl(); play(ch, null) }
+    internal fun playPrev() { val p = prev ?: return; val ch = playlist.byKey[p.key] ?: p; t.closeCtl(); play(ch, null) }
 
     internal fun position(): Long = player.currentPosition.coerceAtLeast(0) / 1000
     internal fun archLength(): Long = arch?.let { (minOf(it.stop, System.currentTimeMillis()) - it.start) / 1000 } ?: 0
@@ -884,13 +877,13 @@ class MainActivity : BaseActivity() {
         player.playWhenReady = !paused
         if (paused) handler.removeCallbacks(stallTask)
         else if (state == "loading" || state == "buffer") armStallWatchdog(playSeq)
-        if (tv) { t.renderArchTag(); if (zone == "ctl") { t.renderCtl(); t.armCtl() }; showInfo() } else touchUi?.onPlay()
+        t.renderArchTag(); if (zone == "ctl") { t.renderCtl(); t.armCtl() }; showInfo()
     }
 
     internal fun showState(name: String?) {
         if (state != name) stateBtn = 0
         state = name
-        if (tv) t.renderState() else touchUi?.onState()
+        t.renderState()
     }
 
     // ---------- быстрое переключение: поток включается через 400 мс после последнего нажатия ----------
@@ -925,7 +918,7 @@ class MainActivity : BaseActivity() {
             pendingRetry = false
             player.stop()
             player.clearMediaItems()
-            if (tv) t.renderZone() else touchUi?.onData()
+            t.renderZone()
             return
         }
         // Если играющий канал остался в новом плейлисте — просто обновляем ссылку на объект.
@@ -941,7 +934,8 @@ class MainActivity : BaseActivity() {
             arch = null
             play(ch, null)
         }
-        if (tv) { refocus(); if (!firstLoad && zone == "play") showInfo() } else touchUi?.onData()
+        refocus()
+        if (!firstLoad && zone == "play") showInfo()
     }
 
     /** Список обновился под фокусом: ищем тот же канал по адресу, иначе тот же номер строки (SPEC 8.3 п. 7). */
@@ -960,13 +954,13 @@ class MainActivity : BaseActivity() {
     private fun onEpg(data: EpgData) {
         epg = data
         t.progKey = ""
-        if (tv) { t.renderZone(); if (t.osdShown()) t.renderOsd(); if (zone == "search" || zone == "results") { runSearch(); t.renderSearch() } } else touchUi?.onEpg()
+        t.renderZone(); if (t.osdShown()) t.renderOsd(); if (zone == "search" || zone == "results") { runSearch(); t.renderSearch() }
     }
 
     private fun onEpgState(s: LoadState) {
         epgLoading = s is LoadState.Loading
         epgStatus = when (s) { is LoadState.Loading -> s.message; is LoadState.Error -> s.message; else -> "" }
-        if (tv) { if (inGuide() && prog.isEmpty()) t.renderDetails() } else touchUi?.onEpg()
+        if (inGuide() && prog.isEmpty()) t.renderDetails()
     }
 
     private var lastState: LoadState = LoadState.Idle
@@ -1076,7 +1070,7 @@ class MainActivity : BaseActivity() {
         playList = from?.takeIf { it.isNotEmpty() } ?: playlist.channels
         Repo.prefs.lastGroup = group
         val same = cur?.key == ch.key && arch == null && state != "error" && state != "denied"
-        if (tv) t.closeLayers()
+        t.closeLayers()
         if (same) showInfo() else play(ch, null)
     }
 
@@ -1084,7 +1078,7 @@ class MainActivity : BaseActivity() {
         val now = System.currentTimeMillis()
         when {
             p.start <= now && p.stop > now -> tuneTo(ch, list.takeIf { l -> l.any { it.key == ch.key } }, if (list.any { it.key == ch.key }) menuId else "all")
-            p.stop <= now && p.arch -> { if (tv) t.closeLayers(); play(ch, Programme(p.start, p.stop, p.title)) }
+            p.stop <= now && p.arch -> { t.closeLayers(); play(ch, Programme(p.start, p.stop, p.title)) }
             p.stop <= now -> toast("У этой передачи нет записи")
             else -> toast("Передача начнётся в " + clock(p.start))
         }
@@ -1094,7 +1088,6 @@ class MainActivity : BaseActivity() {
         val added = Repo.prefs.toggleFavorite(ch.key)
         toast("«${ch.name}» " + if (added) "добавлен в избранное" else "убран из избранного", "fav")
         updateFavMenu()
-        if (!tv) { touchUi?.onData(); return }
         if (inGuide()) {
             if (menuId == "fav") { list = favList(); ci = ci.coerceIn(0, (list.size - 1).coerceAtLeast(0)); if (list.isEmpty() && zone == "channels") zone = "groups" }
             else list = listOf(menuId) ?: list
@@ -1217,11 +1210,11 @@ class MainActivity : BaseActivity() {
             "ch" -> tuneTo(f.ch!!, playlist.channels, "all")
             "prog" -> when {
                 f.start <= now && f.stop > now -> tuneTo(f.ch!!, playlist.channels, "all")
-                f.rec -> { if (tv) t.closeLayers(); play(f.ch!!, Programme(f.start, f.stop, f.title.ifEmpty { "Без названия" })) }
-                else -> if (tv) { t.closeLayers(); t.openGuide(); t.showProgramme(f.ch!!, f.start) } else touchUi?.showProgramme(f.ch!!, f.start)
+                f.rec -> { t.closeLayers(); play(f.ch!!, Programme(f.start, f.stop, f.title.ifEmpty { "Без названия" })) }
+                else -> { t.closeLayers(); t.openGuide(); t.showProgramme(f.ch!!, f.start) }
             }
-            "group" -> if (tv) { t.closeLayers(); t.openGuide(); selectMenu(f.id); zone = if (list.isNotEmpty()) "channels" else "groups"; t.renderGuide() } else touchUi?.showGroup(f.id)
-            "pl" -> { if (tv) t.closeLayers(); activatePlaylist(f.id) { if (tv && it) t.openGuide() } }
+            "group" -> { t.closeLayers(); t.openGuide(); selectMenu(f.id); zone = if (list.isNotEmpty()) "channels" else "groups"; t.renderGuide() }
+            "pl" -> { t.closeLayers(); activatePlaylist(f.id) { if (it) t.openGuide() } }
         }
     }
 
@@ -1240,7 +1233,6 @@ class MainActivity : BaseActivity() {
 
     // ---------- громкость (SPEC 7.1): уровень — системный поток музыки, «Без звука» — громкость плеера ----------
     override fun onVolumeKey(key: Key): Boolean {
-        if (!tv) return false
         if (key == Key.MUTE) { toggleMute(); volumeTaken(); return true }
         if (audio.isVolumeFixed) return false // громкостью управляет телевизор или ресивер — показывает свою шкалу
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -1257,11 +1249,12 @@ class MainActivity : BaseActivity() {
         player.volume = if (muted) 0f else 1f
         Repo.prefs.markSeen("volume")
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        if (tv) { t.showVol(audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max); if (zone == "ctl") t.renderCtl() }
+        t.showVol(audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max)
+        if (zone == "ctl") t.renderCtl()
     }
 
     // ---------- кнопки пульта ----------
-    override fun holdable(): Boolean = tv && !t.numOpen() && (zone == "channels" || zone == "results" || zone == "grid" && t.gridHead < 0 || zone == "play")
+    override fun holdable(): Boolean = !t.numOpen() && (zone == "channels" || zone == "results" || zone == "grid" && t.gridHead < 0 || zone == "play")
 
     /** Канал под фокусом в текущем слое (для зелёной, жёлтой и меню действий). */
     internal fun focusedChannel(): Channel? = when (zone) {
@@ -1273,7 +1266,6 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onOk() {
-        if (!tv) return
         if (!splashDone) return
         if (t.numOpen()) { t.numCommit(); return }
         when (zone) {
@@ -1308,7 +1300,6 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onBack() {
-        if (!tv) { if (touchUi?.onBack() != true) finish(); return }
         if (t.numOpen()) { t.numClose(); return }
         when (zone) {
             "ctl" -> t.closeCtl()
@@ -1329,7 +1320,7 @@ class MainActivity : BaseActivity() {
 
     /** Буквы с настоящей клавиатуры (пульт с клавиатурой, USB) в поиске сразу попадают в строку. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (tv && zone == "search" && !dialogOpen && !popOpen && event.action == KeyEvent.ACTION_DOWN && !event.isCtrlPressed && !event.isAltPressed) {
+        if (zone == "search" && !dialogOpen && !popOpen && event.action == KeyEvent.ACTION_DOWN && !event.isCtrlPressed && !event.isAltPressed) {
             val c = event.unicodeChar
             if (c != 0 && (Character.isLetter(c) || c == ' '.code) && digitOf(event.keyCode) < 0) { t.typeText(String(Character.toChars(c))); return true }
         }
@@ -1337,7 +1328,6 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onKey(key: Key, event: KeyEvent) {
-        if (!tv) return
         if (!splashDone) return
         if (t.numOpen() && t.numKey(key, event)) return
         if (zone == "search") { t.keySearch(key, event); return }
@@ -1383,10 +1373,10 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    override fun onLayerClosed() { if (tv) t.renderZone() }
+    override fun onLayerClosed() { t.renderZone() }
 
-    internal fun showInfo() { if (tv) t.showInfo() else touchUi?.showInfo() }
-    internal fun showZap() { if (tv) t.showZap() }
-    internal fun hideZap() { if (tv) t.hideZap() }
+    internal fun showInfo() { t.showInfo() }
+    internal fun showZap() { t.showZap() }
+    internal fun hideZap() { t.hideZap() }
     fun digit(code: Int) = digitOf(code)
 }

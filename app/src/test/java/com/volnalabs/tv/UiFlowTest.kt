@@ -31,20 +31,20 @@ class UiFlowTest : UiTestBase() {
         return a
     }
 
-    /** Сценарий 1. Первый запуск: ссылка → загрузка → первый канал; ошибка оставляет на экране с причиной. */
+    /** Сценарий 1. Первый запуск: ссылка с телефона по QR → загрузка → первый канал; ошибка оставляет на экране с причиной. */
     @Test fun firstRun() {
         assertNull(Repo.active)
         val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(300)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Ввести ссылку пультом»
-        idle(200)
-        fun setField(text: String) { findEdit(s.root)!!.setText(text); idle(50) }
-        setField("$base/missing.m3u")
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN); s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("локальный сервер QR запущен", s.serverPort > 0)
+        assertFalse("кнопки ручного ввода пультом нет", textOnScreen(s.root).contains("Ввести ссылку пультом"))
+        assertTrue("на экране нет EditText", findEditsCount(s.root) == 0)
+
+        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
         waitFor(10_000, "ошибка ссылки") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет.") }
         assertNull(Repo.active)
-        setField("$base/pl.m3u")
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN); s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+
+        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/pl.m3u"))
         waitFor(10_000, "плейлист сохранён") { s.isFinishing }
         assertEquals("127.0.0.1", Repo.active?.name) // пустое название — имя сервера из ссылки
         assertEquals("$base/pl.m3u", Repo.prefs.playlistUrl) // старый ключ равен активному плейлисту
@@ -233,35 +233,33 @@ class UiFlowTest : UiTestBase() {
         assertTrue(a.isFinishing)
     }
 
-    /** Сценарии 8–9: смена плейлиста в гиде; новая ссылка заменяет список только после проверки. */
+    /** Сценарии 8–9: смена плейлиста в гиде; добавление и обновление ссылок только с телефона по QR. */
     @Test fun playlists() {
         legacyPlaylist()
         val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         idle(300)
+        assertTrue("локальный сервер QR запущен", s.serverPort > 0)
         s.key(KeyEvent.KEYCODE_DPAD_CENTER) // в раздел «Плейлисты»
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // форма «Мой плейлист»
-        val url = findEdits(s.root)[1]
-        url.setText("$base/missing.m3u")
-        idle(100)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Проверить и сохранить»
+        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка «Мой плейлист» (plview)
+        assertTrue("в карточке плейлиста нет EditText", findEditsCount(s.root) == 0)
+
+        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
         waitFor(10_000, "ошибка 404") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет. Работает прежний список: 20 каналов.") }
         assertEquals("$base/pl.m3u", Repo.active?.url)
         assertEquals(20, Repo.playlist.value.channels.size)
         s.key(KeyEvent.KEYCODE_BACK)
-        assertEquals("Изменения не сохранены", s.toastText)
 
-        // Добавить второй плейлист
+        // Добавить второй плейлист с телефона по QR
         s.key(KeyEvent.KEYCODE_DPAD_DOWN)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        val edits = findEdits(s.root)
-        edits[0].setText("Спорт"); edits[1].setText("$base/sport.m3u")
-        idle(100)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Добавить плейлист» (pladd)
+        postPhone(s.serverPort, mapOf("mode" to "playlist", "name" to "Спорт", "playlist" to "$base/sport.m3u"))
         waitFor(10_000, "сохранён") { Repo.playlists.value.size == 2 }
         assertEquals("Плейлист «Спорт» сохранён · 4 канала", s.toastText)
         assertEquals("Мой плейлист", Repo.active?.name) // активный не меняется
+
+        // Обновление отдельной ссылки EPG с телефона по QR
+        postPhone(s.serverPort, mapOf("mode" to "epg", "epg" to "$base/epg.xml"))
+        waitFor(5_000, "EPG сохранён") { Repo.active?.epgUrl == "$base/epg.xml" }
 
         // Гид: ▲ с «Поиска» → заголовок-плейлист → OK → «Спорт»
         val a = main()
@@ -312,13 +310,29 @@ class UiFlowTest : UiTestBase() {
         assertEquals("Логотипы из каталога", Plugins.items.value[1].name)
     }
 
-    private fun findEdit(v: View): android.widget.EditText? = findEdits(v).firstOrNull()
-
-    private fun findEdits(v: View): List<android.widget.EditText> {
-        val out = ArrayList<android.widget.EditText>()
-        fun walk(x: View) { if (x is android.widget.EditText) out += x; if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i)) }
+    private fun findEditsCount(v: View): Int {
+        var n = 0
+        fun walk(x: View) { if (x is android.widget.EditText) n++; if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i)) }
         walk(v)
-        return out
+        return n
+    }
+
+    private fun postPhone(port: Int, params: Map<String, String>) {
+        val body = params.entries.joinToString("&") { (k, v) ->
+            java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
+        }.toByteArray(Charsets.UTF_8)
+        val conn = java.net.URL("http://127.0.0.1:$port/").openConnection() as java.net.HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 5000
+        conn.readTimeout = 5000
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        conn.setRequestProperty("Content-Length", body.size.toString())
+        conn.outputStream.use { it.write(body) }
+        val code = conn.responseCode
+        conn.inputStream.use { it.readBytes() }
+        conn.disconnect()
+        assertEquals("HTTP 200 от RemoteInputServer", 200, code)
     }
 
     private fun textOnScreen(v: View): String {

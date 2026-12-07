@@ -19,13 +19,13 @@ class UpdateActivity : BaseActivity() {
     private fun show(ready: Updater.State.Ready) {
         openDialog("Вышла версия ${ready.version}",
             "Сейчас установлена версия ${BuildConfig.VERSION_NAME}. Обновление установится само, это займёт несколько секунд.",
-            listOf(DialogButton("Обновить") { install(ready) }, DialogButton("Позже") { later(ready) }), onBack = { later(ready) })
+            listOf(DialogButton("Обновить", primary = true) { install(ready) }, DialogButton("Позже") { later(ready) }), onBack = { later(ready) })
     }
 
     private fun install(ready: Updater.State.Ready) {
         if (Updater.install(this, ready.file)) { finish(); return }
         openDialog("Не удалось обновиться", "Не получилось открыть установщик. Разрешите приложению IPTV установку из неизвестных источников в настройках Android.",
-            listOf(DialogButton("Повторить") { install(ready) }, DialogButton("Отмена") { later(ready) }), onBack = { later(ready) })
+            listOf(DialogButton("Повторить", primary = true) { install(ready) }, DialogButton("Отмена") { later(ready) }), onBack = { later(ready) })
     }
 
     private fun later(ready: Updater.State.Ready) {

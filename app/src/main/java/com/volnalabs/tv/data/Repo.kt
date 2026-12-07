@@ -40,7 +40,7 @@ sealed class LoadState {
 object Repo {
     private const val TAG = "IptvRepo"
     private const val PLAYLIST_TTL = 6 * 60 * 60 * 1000L
-    private const val EPG_TTL = 12 * 60 * 60 * 1000L
+    private const val EPG_TTL = 24 * 60 * 60 * 1000L
 
     lateinit var prefs: Prefs
         private set
@@ -206,6 +206,23 @@ object Repo {
                 apply(loaded.first, loaded.second)
                 refreshEpg(force = true)
             } else if (epgChanged) { epgFile.delete(); refreshEpg(force = true) }
+        }
+        null
+    }
+
+    /** Обновляет только ссылку телепрограммы (EPG) указанного или активного плейлиста. */
+    suspend fun updateEpgUrl(id: String?, epgUrl: String): String? = withContext(Dispatchers.IO) {
+        val link = epgUrl.trim()
+        if (!link.startsWith("http://", true) && !link.startsWith("https://", true)) {
+            return@withContext "Ссылка EPG должна начинаться с http:// или https://"
+        }
+        val target = _playlists.value.firstOrNull { it.id == id } ?: active
+            ?: return@withContext "Сначала добавьте плейлист"
+        update(target.id) { it.copy(epgUrl = link) }
+        if (target.id == prefs.activePlaylist) {
+            _epg.value = EpgData.EMPTY
+            epgFile.delete()
+            refreshEpg(force = true)
         }
         null
     }

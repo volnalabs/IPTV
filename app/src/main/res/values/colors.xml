@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Дизайн-система Solid Dark Tech (Вариант B). Имена: токен с заменой "-" на "_". -->
+<!-- Дизайн-система Modern TV Solid Dark Tech. Тёмная тема единственная. -->
 <resources>
     <color name="video_black">#FF000000</color>
     <color name="bg_canvas">#FF0A0B0E</color>
@@ -8,36 +8,39 @@
     <color name="surface_2">#FF1A1D25</color>
     <color name="surface_3">#FF232732</color>
     <color name="surface_3_hover">#FF2B303E</color>
-    <color name="scrim">#DB0A0B0E</color>
+    <color name="focus_surface">#FF242836</color>
+    <color name="scrim">#E00A0B0E</color>
     <color name="scrim_video">#9E000000</color>
-    <color name="text_primary">#FFF3F5F8</color>
+    <color name="text_primary">#FFF5F7FA</color>
     <color name="text_secondary">#FFA8B0C0</color>
+    <color name="text_secondary_focus">#FFC2CAD8</color>
     <color name="text_tertiary">#FF7B8498</color>
     <color name="text_disabled">#FF4F5666</color>
     <color name="text_inverse">#FF0A0B0E</color>
     <color name="text_inverse_secondary">#FF3A4154</color>
     <color name="line_subtle">#FF282D3A</color>
     <color name="line_control">#FF3A4154</color>
-    <color name="paper">#FFF3F5F8</color>
+    <color name="paper">#FFFFFFFF</color>
     <color name="paper_hover">#FFFFFFFF</color>
     <color name="paper_pressed">#FFE2E6EE</color>
     <color name="accent">#FFFF6A4D</color>
     <color name="accent_soft">#FFE88B5A</color>
     <color name="accent_on_paper">#FFC43C20</color>
-    <color name="on_accent">#FF0A0B0E</color>
+    <color name="on_accent">#FFFFFFFF</color>
     <color name="accent_subtle">#29FF6A4D</color>
-    <color name="progress_track">#29F3F5F8</color>
+    <color name="progress_track">#FF282D3A</color>
     <color name="progress_fill">#FF7B8498</color>
-    <color name="progress_buffer">#52F3F5F8</color>
-    <color name="progress_track_on_paper">#290A0B0E</color>
-    <color name="progress_fill_on_paper">#FF3A4154</color>
-    <color name="loading_track">#24F3F5F8</color>
+    <color name="progress_buffer">#52F5F7FA</color>
+    <color name="progress_track_on_paper">#FF3A4154</color>
+    <color name="progress_fill_on_paper">#FFA8B0C0</color>
+    <color name="loading_track">#24F5F7FA</color>
     <color name="skeleton">#FF181B23</color>
     <color name="skeleton_highlight">#FF232732</color>
-    <color name="logo_tile">#FF181B23</color>
+    <color name="logo_tile">#FF1A1D25</color>
     <color name="error">#FFF87171</color>
-    <color name="error_on_paper">#FFB91C1C</color>
+    <color name="error_on_paper">#FFFCA5A5</color>
     <color name="error_subtle">#24F87171</color>
+    <color name="danger_focus_bg">#FF351B20</color>
     <color name="warning">#FFFBBF24</color>
     <color name="warning_subtle">#24FBBF24</color>
     <color name="success">#FF34D399</color>
@@ -45,21 +48,20 @@
     <color name="scrim_guide">#FF0A0B0E</color>
     <color name="scrim_mini">#E60A0B0E</color>
     <color name="accent_ring">#A6E88B5A</color>
-    <color name="osd_track">#3DF3F5F8</color>
-    <color name="osd_tile">#FF181B23</color>
-    <color name="ctl_btn">#E01A1D25</color>
+    <color name="osd_track">#FF282D3A</color>
+    <color name="osd_tile">#FF1A1D25</color>
+    <color name="ctl_btn">#FF1A1D25</color>
     <color name="ctl_sep">#FF282D3A</color>
-    <color name="key_cap_on_video">#DB1A1D25</color>
+    <color name="key_cap_on_video">#FF1A1D25</color>
     <color name="new_tag_bg">#FFE88B5A</color>
     <color name="new_tag_text">#FF0A0B0E</color>
 
-
-    <!-- Прежние имена: ссылаются на токены, пока экраны переводятся на новые -->
+    <!-- Совместимость со старыми именами токенов -->
     <color name="bg">@color/bg_canvas</color>
     <color name="card">@color/surface_1</color>
     <color name="accent2">@color/accent_soft</color>
     <color name="accent_text">@color/accent_soft</color>
-    <color name="focus">@color/paper</color>
+    <color name="focus">@color/focus_surface</color>
     <color name="ink">@color/text_inverse</color>
     <color name="ink2">@color/text_inverse_secondary</color>
     <color name="text">@color/text_primary</color>
