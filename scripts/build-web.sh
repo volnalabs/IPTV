@@ -1,10 +1,10 @@
 #!/bin/sh
-# Собирает веб-версию под платформу. Нужен Node.js.
-#   scripts/build-web.sh samsung|lg|desktop <папка> [версия]
+# Собирает веб-версию под ТВ-платформу. Нужен Node.js.
+#   scripts/build-web.sh samsung|lg <папка> [версия]
 #
 # В пакет попадает оболочка (index.html, boot.js), плеер и само приложение одним файлом base.js.
 # Тот же набор, что в base.js, прикладывается к релизу как iptv-web.json — по нему установленные
-# приложения обновляются сами (см. scripts/bundle-web.js).
+# ТВ-приложения обновляются сами (см. scripts/bundle-web.js).
 set -e
 platform=$1; out=$2; version=${3:-1.0.0}
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,7 +20,6 @@ case "$platform" in
   lg)
     cp "$root"/lg/* "$out"/
     sed -i.bak "s/\"version\": \"1.0.0\"/\"version\": \"$version\"/" "$out/appinfo.json" ;;
-  desktop) ;;
-  *) echo "Неизвестная платформа: $platform" >&2; exit 1 ;;
+  *) echo "Неизвестная платформа: $platform (ожидается samsung или lg)" >&2; exit 1 ;;
 esac
 rm -f "$out"/*.bak

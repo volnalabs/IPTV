@@ -25,6 +25,18 @@ class EpgChannel(val starts: LongArray, val stops: LongArray, val titles: Array<
         return found
     }
 
+    /** Номер первой передачи, которая начинается не раньше [time] (или size). */
+    fun firstStartingAtOrAfter(time: Long): Int {
+        var lo = 0
+        var hi = size - 1
+        var found = size
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (starts[mid] >= time) { found = mid; hi = mid - 1 } else lo = mid + 1
+        }
+        return found
+    }
+
     /** Индекс передачи, идущей в момент [time], или -1. */
     fun indexAt(time: Long): Int {
         var lo = 0
@@ -40,14 +52,34 @@ class EpgChannel(val starts: LongArray, val stops: LongArray, val titles: Array<
     fun now(time: Long): Programme? = indexAt(time).takeIf { it >= 0 }?.let { get(it) }
 
     fun next(time: Long): Programme? {
-        for (i in 0 until size) if (starts[i] > time) return get(i)
-        return null
+        var lo = 0
+        var hi = size - 1
+        var found = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (starts[mid] > time) { found = mid; hi = mid - 1 } else lo = mid + 1
+        }
+        return if (found >= 0) get(found) else null
     }
 
     fun between(from: Long, to: Long): List<Programme> {
         val out = ArrayList<Programme>()
-        for (i in 0 until size) if (stops[i] > from && starts[i] < to) out += get(i)
+        var i = firstEndingAfter(from)
+        while (i < size && starts[i] < to) {
+            out += get(i)
+            i++
+        }
         return out
+    }
+
+    fun shifted(shiftMs: Long): EpgChannel {
+        if (shiftMs == 0L || size == 0) return this
+        return EpgChannel(
+            LongArray(size) { starts[it] + shiftMs },
+            LongArray(size) { stops[it] + shiftMs },
+            titles,
+            descs,
+        )
     }
 }
 
@@ -56,15 +88,28 @@ class EpgData(
     val idByName: Map<String, String>,
     val updated: Long,
 ) {
+    private val shiftedCache = java.util.concurrent.ConcurrentHashMap<String, EpgChannel>()
+
     val programmeCount: Int get() = byId.values.sumOf { it.size }
 
     fun forChannel(ch: Channel): EpgChannel? {
-        ch.tvgId?.let { id -> byId[id]?.let { return it } }
-        for (n in listOfNotNull(ch.tvgName, ch.name)) {
-            val id = idByName[normalize(n)] ?: continue
-            byId[id]?.let { return it }
+        var resolvedId: String? = null
+        var base: EpgChannel? = null
+        ch.tvgId?.let { id ->
+            byId[id]?.let { resolvedId = id; base = it }
         }
-        return null
+        if (base == null) {
+            for (n in listOfNotNull(ch.tvgName, ch.name)) {
+                val id = idByName[normalize(n)] ?: continue
+                val found = byId[id]
+                if (found != null) { resolvedId = id; base = found; break }
+            }
+        }
+        val b = base ?: return null
+        val shift = ch.epgShiftMs
+        if (shift == 0L) return b
+        val cacheKey = "${resolvedId}|$shift"
+        return shiftedCache.getOrPut(cacheKey) { b.shifted(shift) }
     }
 
     fun write(out: DataOutputStream) {
@@ -76,7 +121,7 @@ class EpgData(
             out.writeInt(ch.size)
             for (i in 0 until ch.size) {
                 out.writeLong(ch.starts[i])
-                out.writeInt(((ch.stops[i] - ch.starts[i]) / 1000).toInt())
+                out.writeInt(((ch.stops[i] - ch.starts[i]) / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
                 out.writeUTF(ch.titles[i].take(300))
                 out.writeUTF(ch.descs[i].take(400))
             }
@@ -142,12 +187,20 @@ object EpgParser {
             wantedNames += EpgData.normalize(ch.name)
         }
         val maxDays = (playlist.channels.maxOfOrNull { it.catchupDays } ?: 0).coerceIn(1, 14)
-        val from = now - (maxDays + 1) * DAY
-        val to = now + 3 * DAY
+        val maxShift = playlist.channels.maxOfOrNull { kotlin.math.abs(it.epgShiftMs) } ?: 0L
+        val from = now - (maxDays + 1) * DAY - maxShift
+        val to = now + 3 * DAY + maxShift
 
-        // Описания храним только для «сегодня ± 1 день» и не длиннее 400 символов — иначе растёт память
-        val descFrom = now - now % DAY - 2 * DAY
-        val descTo = now - now % DAY + 3 * DAY
+        // Описания храним только для «сегодня ± 1 день» по локальному времени и не длиннее 400 символов
+        val localMidnight = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val descFrom = localMidnight - DAY - maxShift
+        val descTo = localMidnight + 2 * DAY + maxShift
         val keptIds = HashSet<String>()
         val idByName = HashMap<String, String>()
         val builders = HashMap<String, Builder>()
@@ -170,7 +223,7 @@ object EpgParser {
                                 val matchedNames = normalized.filter { it in wantedNames }
                                 if (id in wantedIds || matchedNames.isNotEmpty()) {
                                     keptIds += id
-                                    for (n in matchedNames) idByName.putIfAbsent(n, id)
+                                    for (n in matchedNames) if (!idByName.containsKey(n)) idByName[n] = id
                                 }
                             }
                         }
@@ -243,7 +296,7 @@ object EpgParser {
         }
     }
 
-    /** «20261107142500 +0300» → миллисекунды UTC. Быстрее, чем SimpleDateFormat на 200 тыс. строк. */
+    /** «20261107142500 +0300», «+03:00», «Z» → миллисекунды UTC. Быстрее, чем SimpleDateFormat на 200 тыс. строк. */
     fun parseTime(s: String?): Long {
         if (s == null || s.length < 14) return 0
         return try {
@@ -255,9 +308,12 @@ object EpgParser {
             val se = s.substring(12, 14).toInt()
             var offsetMin = 0
             val tz = s.substring(14).trim()
-            if (tz.length >= 5 && (tz[0] == '+' || tz[0] == '-')) {
-                val sign = if (tz[0] == '-') -1 else 1
-                offsetMin = sign * (tz.substring(1, 3).toInt() * 60 + tz.substring(3, 5).toInt())
+            if (tz.isNotEmpty() && !tz.equals("Z", ignoreCase = true)) {
+                val clean = tz.replace(":", "")
+                if (clean.length >= 5 && (clean[0] == '+' || clean[0] == '-')) {
+                    val sign = if (clean[0] == '-') -1 else 1
+                    offsetMin = sign * (clean.substring(1, 3).toInt() * 60 + clean.substring(3, 5).toInt())
+                }
             }
             val days = daysFromCivil(y, mo, d)
             (days * 86400L + h * 3600L + mi * 60L + se - offsetMin * 60L) * 1000L

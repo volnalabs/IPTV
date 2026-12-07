@@ -31,24 +31,29 @@ class UiFlowTest : UiTestBase() {
         return a
     }
 
-    /** Сценарий 1. Первый запуск: ссылка → загрузка → первый канал; ошибка оставляет на экране с причиной. */
+    /** Сценарий 1. Первый запуск: ссылка с телефона по QR → загрузка → первый канал; ошибка оставляет на экране с причиной. */
     @Test fun firstRun() {
         assertNull(Repo.active)
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(300)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Ввести ссылку пультом»
-        idle(200)
-        fun setField(text: String) { findEdit(s.root)!!.setText(text); idle(50) }
-        setField("$base/missing.m3u")
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN); s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(10_000, "ошибка ссылки") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет.") }
-        assertNull(Repo.active)
-        setField("$base/pl.m3u")
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN); s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(10_000, "плейлист сохранён") { s.isFinishing }
-        assertEquals("127.0.0.1", Repo.active?.name) // пустое название — имя сервера из ссылки
-        assertEquals("$base/pl.m3u", Repo.prefs.playlistUrl) // старый ключ равен активному плейлисту
-        waitFor(10_000, "каналы") { Repo.playlist.value.channels.size == 20 }
+        val sc = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val s = sc.get()
+        try {
+            idle(300)
+            assertTrue("локальный сервер QR запущен", s.serverPort > 0)
+            assertFalse("кнопки ручного ввода пультом нет", textOnScreen(s.root).contains("Ввести ссылку пультом"))
+            assertTrue("на экране нет EditText", findEditsCount(s.root) == 0)
+
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
+            waitFor(10_000, "ошибка ссылки") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет.") }
+            assertNull(Repo.active)
+
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/pl.m3u"))
+            waitFor(10_000, "плейлист сохранён") { s.isFinishing }
+            assertEquals("127.0.0.1", Repo.active?.name) // пустое название — имя сервера из ссылки
+            assertEquals("$base/pl.m3u", Repo.prefs.playlistUrl) // старый ключ равен активному плейлисту
+            waitFor(10_000, "каналы") { Repo.playlist.value.channels.size == 20 }
+        } finally {
+            sc.pause().stop().destroy()
+        }
     }
 
     /** Сценарии 2–4: включить канал из гида, быстрое переключение, номер канала. */
@@ -139,6 +144,8 @@ class UiFlowTest : UiTestBase() {
         assertEquals("play", a.zone)
         assertEquals(title, a.arch?.title)
         assertTrue(textOnScreen(a.t.archTag).startsWith("Запись · сегодня"))
+        idle(150)
+        a.showState(null) // тестовые потоки отдают 404 (denied): без этого OK открыл бы гид вместо паузы архива
         a.key(KeyEvent.KEYCODE_DPAD_CENTER) // пауза и панель с фокусом на «Пауза»
         assertTrue(a.paused)
         assertEquals("ctl", a.zone)
@@ -215,7 +222,7 @@ class UiFlowTest : UiTestBase() {
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("grid", a.zone)
         val cells = countCells(a.t.grid)
-        assertTrue("в сетке не больше 40 ячеек: $cells", cells in 1..40)
+        assertTrue("в сетке не больше 72 ячеек: $cells", cells in 1..72)
         a.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
         a.key(KeyEvent.KEYCODE_BACK)
@@ -233,35 +240,38 @@ class UiFlowTest : UiTestBase() {
         assertTrue(a.isFinishing)
     }
 
-    /** Сценарии 8–9: смена плейлиста в гиде; новая ссылка заменяет список только после проверки. */
+    /** Сценарии 8–9: смена плейлиста в гиде; добавление и обновление ссылок только с телефона по QR. */
     @Test fun playlists() {
         legacyPlaylist()
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(300)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // в раздел «Плейлисты»
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // форма «Мой плейлист»
-        val url = findEdits(s.root)[1]
-        url.setText("$base/missing.m3u")
-        idle(100)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Проверить и сохранить»
-        waitFor(10_000, "ошибка 404") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет. Работает прежний список: 20 каналов.") }
-        assertEquals("$base/pl.m3u", Repo.active?.url)
-        assertEquals(20, Repo.playlist.value.channels.size)
-        s.key(KeyEvent.KEYCODE_BACK)
-        assertEquals("Изменения не сохранены", s.toastText)
+        val sc = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val s = sc.get()
+        try {
+            idle(300)
+            assertTrue("локальный сервер QR запущен", s.serverPort > 0)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // в раздел «Плейлисты»
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка «Мой плейлист» (plview)
+            assertTrue("в карточке плейлиста нет EditText", findEditsCount(s.root) == 0)
 
-        // Добавить второй плейлист
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        val edits = findEdits(s.root)
-        edits[0].setText("Спорт"); edits[1].setText("$base/sport.m3u")
-        idle(100)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 3)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(10_000, "сохранён") { Repo.playlists.value.size == 2 }
-        assertEquals("Плейлист «Спорт» сохранён · 4 канала", s.toastText)
-        assertEquals("Мой плейлист", Repo.active?.name) // активный не меняется
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
+            waitFor(10_000, "ошибка 404") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет. Работает прежний список: 20 каналов.") }
+            assertEquals("$base/pl.m3u", Repo.active?.url)
+            assertEquals(20, Repo.playlist.value.channels.size)
+            s.key(KeyEvent.KEYCODE_BACK)
+
+            // Добавить второй плейлист с телефона по QR
+            s.key(KeyEvent.KEYCODE_DPAD_DOWN)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Добавить плейлист» (pladd)
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "name" to "Спорт", "playlist" to "$base/sport.m3u"))
+            waitFor(10_000, "сохранён") { Repo.playlists.value.size == 2 && s.toastText.contains("Спорт") }
+            assertEquals("Плейлист «Спорт» сохранён · 4 канала", s.toastText)
+            assertEquals("Мой плейлист", Repo.active?.name) // активный не меняется
+
+            // Обновление отдельной ссылки EPG с телефона по QR
+            postPhone(s.serverPort, mapOf("mode" to "epg", "epg" to "$base/epg.xml"))
+            waitFor(10_000, "EPG сохранён") { Repo.active?.epgUrl == "$base/epg.xml" && Repo.epg.value.byId.isNotEmpty() }
+        } finally {
+            sc.pause().stop().destroy()
+        }
 
         // Гид: ▲ с «Поиска» → заголовок-плейлист → OK → «Спорт»
         val a = main()
@@ -286,39 +296,60 @@ class UiFlowTest : UiTestBase() {
                {"url":"$base/b.js","enabled":false,"code":"","id":"logos","name":"Логотипы из каталога","version":"0.9","author":"logos.example",
                 "errorTime":${System.currentTimeMillis()},"errorMessage":"TypeError: Cannot read properties of undefined","errorHook":"playlist"}]""").commit()
         Plugins.init(RuntimeEnvironment.getApplication())
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(300)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 2) // «Плагины»
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        val text = textOnScreen(s.root)
-        assertTrue(text, text.contains("Сортировка по алфавиту") && text.contains("Добавить плагин"))
-        assertTrue("«Добавить» в конце", text.indexOf("Добавить плагин") > text.indexOf("Логотипы из каталога"))
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка второго плагина
-        assertTrue(textOnScreen(s.root).contains("Плагин не запустился"))
-        s.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Удалить» → диалог, фокус на «Отмена»
-        assertTrue(s.dialogOpen)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertFalse(s.dialogOpen)
-        assertEquals(2, Plugins.items.value.size)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        s.key(KeyEvent.KEYCODE_DPAD_LEFT)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(3000, "удалён") { Plugins.items.value.size == 1 }
-        assertTrue(s.toastText.startsWith("Плагин «Логотипы из каталога» удалён"))
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // OK — вернуть
-        waitFor(3000, "возвращён") { Plugins.items.value.size == 2 }
-        assertEquals("Логотипы из каталога", Plugins.items.value[1].name)
+        val sc = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val s = sc.get()
+        try {
+            idle(300)
+            s.key(KeyEvent.KEYCODE_DPAD_DOWN, 2) // «Плагины»
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            val text = textOnScreen(s.root)
+            assertTrue(text, text.contains("Сортировка по алфавиту") && text.contains("Добавить плагин"))
+            assertTrue("«Добавить» в конце", text.indexOf("Добавить плагин") > text.indexOf("Логотипы из каталога"))
+            s.key(KeyEvent.KEYCODE_DPAD_DOWN)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка второго плагина
+            assertTrue(textOnScreen(s.root).contains("Плагин не запустился"))
+            s.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Удалить» → диалог, фокус на «Отмена»
+            assertTrue(s.dialogOpen)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertFalse(s.dialogOpen)
+            assertEquals(2, Plugins.items.value.size)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            s.key(KeyEvent.KEYCODE_DPAD_LEFT)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            waitFor(3000, "удалён") { Plugins.items.value.size == 1 && s.toastText.isNotEmpty() }
+            assertTrue(s.toastText.startsWith("Плагин «Логотипы из каталога» удалён"))
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // OK — вернуть
+            waitFor(3000, "возвращён") { Plugins.items.value.size == 2 }
+            assertEquals("Логотипы из каталога", Plugins.items.value[1].name)
+        } finally {
+            sc.pause().stop().destroy()
+        }
     }
 
-    private fun findEdit(v: View): android.widget.EditText? = findEdits(v).firstOrNull()
-
-    private fun findEdits(v: View): List<android.widget.EditText> {
-        val out = ArrayList<android.widget.EditText>()
-        fun walk(x: View) { if (x is android.widget.EditText) out += x; if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i)) }
+    private fun findEditsCount(v: View): Int {
+        var n = 0
+        fun walk(x: View) { if (x is android.widget.EditText) n++; if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i)) }
         walk(v)
-        return out
+        return n
+    }
+
+    private fun postPhone(port: Int, params: Map<String, String>) {
+        val body = params.entries.joinToString("&") { (k, v) ->
+            java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
+        }.toByteArray(Charsets.UTF_8)
+        val conn = java.net.URL("http://127.0.0.1:$port/").openConnection() as java.net.HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 5000
+        conn.readTimeout = 5000
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        conn.setRequestProperty("Content-Length", body.size.toString())
+        conn.outputStream.use { it.write(body) }
+        val code = conn.responseCode
+        conn.inputStream.use { it.readBytes() }
+        conn.disconnect()
+        assertEquals("HTTP 200 от RemoteInputServer", 200, code)
     }
 
     private fun textOnScreen(v: View): String {

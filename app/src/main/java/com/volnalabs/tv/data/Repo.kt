@@ -2,10 +2,13 @@ package com.volnalabs.tv.data
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -37,7 +40,7 @@ sealed class LoadState {
 object Repo {
     private const val TAG = "IptvRepo"
     private const val PLAYLIST_TTL = 6 * 60 * 60 * 1000L
-    private const val EPG_TTL = 12 * 60 * 60 * 1000L
+    private const val EPG_TTL = 24 * 60 * 60 * 1000L
 
     lateinit var prefs: Prefs
         private set
@@ -148,8 +151,9 @@ object Repo {
     class NoChannelsException : Exception()
 
     /** Загружает и разбирает плейлист по ссылке, ничего не сохраняя. */
-    private fun fetch(url: String): Pair<String, Playlist> {
-        val text = Http.readText(url)
+    private suspend fun fetch(url: String): Pair<String, Playlist> {
+        val text = Http.readTextCancellable(url)
+        currentCoroutineContext().ensureActive()
         val parsed = M3uParser.parse(text)
         if (parsed.channels.isEmpty()) throw NoChannelsException()
         return text to parsed
@@ -177,8 +181,16 @@ object Repo {
         val title = name.trim().take(40).ifEmpty { hostOf(link).ifEmpty { "Плейлист" } }
         var loaded: Pair<String, Playlist>? = null
         if (old == null || old.url != link) {
-            loaded = try { fetch(link) } catch (e: Exception) { Log.w(TAG, "check", e); return@withContext reason(e) }
+            loaded = try {
+                fetch(link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "check", e)
+                return@withContext reason(e)
+            }
         }
+        currentCoroutineContext().ensureActive()
         val newId = old?.id ?: generateSequence(1) { it + 1 }.map { "p$it" }.first { n -> _playlists.value.none { it.id == n } }
         val info = (old ?: PlaylistInfo(newId, title, link)).copy(name = title, url = link, epgUrl = epgUrl.trim()).let {
             if (loaded != null) it.copy(updated = System.currentTimeMillis(), count = loaded.second.channels.size, errorTime = 0, errorMessage = "") else it
@@ -198,15 +210,37 @@ object Repo {
         null
     }
 
+    /** Обновляет только ссылку телепрограммы (EPG) указанного или активного плейлиста. */
+    suspend fun updateEpgUrl(id: String?, epgUrl: String): String? = withContext(Dispatchers.IO) {
+        val link = epgUrl.trim()
+        if (!link.startsWith("http://", true) && !link.startsWith("https://", true)) {
+            return@withContext "Ссылка EPG должна начинаться с http:// или https://"
+        }
+        val target = _playlists.value.firstOrNull { it.id == id } ?: active
+            ?: return@withContext "Сначала добавьте плейлист"
+        update(target.id) { it.copy(epgUrl = link) }
+        if (target.id == prefs.activePlaylist) {
+            _epg.value = EpgData.EMPTY
+            epgFile.delete()
+            refreshEpg(force = true)
+        }
+        null
+    }
+
     /** Делает плейлист активным: список грузится по его ссылке и подменяется только после успеха. */
     suspend fun activate(id: String): String? = withContext(Dispatchers.IO) {
         val p = _playlists.value.firstOrNull { it.id == id } ?: return@withContext "Плейлист не найден"
         if (id == prefs.activePlaylist) return@withContext null
-        val loaded = try { fetch(p.url) } catch (e: Exception) {
+        val loaded = try {
+            fetch(p.url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             val why = reason(e)
             update(id) { it.copy(errorTime = System.currentTimeMillis(), errorMessage = why.trimEnd('.')) }
             return@withContext why
         }
+        currentCoroutineContext().ensureActive()
         playlistMutex.withLock {
             prefs.activePlaylist = id
             prefs.lastGroup = null
@@ -224,8 +258,11 @@ object Repo {
         val p = _playlists.value.firstOrNull { it.id == id } ?: return@withContext null
         try {
             val n = fetch(p.url).second.channels.size
+            currentCoroutineContext().ensureActive()
             update(id) { it.copy(updated = System.currentTimeMillis(), count = n, errorTime = 0, errorMessage = "") }
             null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             val why = reason(e)
             update(id) { it.copy(errorTime = System.currentTimeMillis(), errorMessage = why.trimEnd('.')) }
@@ -261,8 +298,12 @@ object Repo {
         _playlistState.value = LoadState.Loading("Обновляем список…")
         try {
             val (text, raw) = fetch(a.url)
+            currentCoroutineContext().ensureActive()
+            if (active?.id != a.id) return@withLock
             apply(text, raw)
             update(a.id) { it.copy(updated = System.currentTimeMillis(), count = raw.channels.size, errorTime = 0, errorMessage = "") }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "playlist", e)
             val why = reason(e)
@@ -306,18 +347,22 @@ object Repo {
                 }
                 var lastError: Exception? = null
                 for (url in urls) {
+                    currentCoroutineContext().ensureActive()
                     try {
                         _epgState.value = LoadState.Loading("Загружаю программу…")
-                        val data = Http.open(url, readTimeoutMs = 120_000).use { input ->
+                        val data = Http.useStream(url, readTimeoutMs = 120_000) { input ->
                             EpgParser.parse(input, playlist) { n ->
                                 _epgState.value = LoadState.Loading("Загружаю программу… $n")
                             }
                         }
+                        currentCoroutineContext().ensureActive()
                         if (data.byId.isEmpty()) throw IllegalStateException("в файле нет передач для каналов плейлиста")
                         DataOutputStream(BufferedOutputStream(GZIPOutputStream(epgFile.outputStream()), 256 * 1024)).use { data.write(it) }
                         _epg.value = data
                         _epgState.value = LoadState.Ready("")
                         return@withLock
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.w(TAG, "epg $url", e)
                         lastError = e

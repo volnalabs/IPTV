@@ -80,10 +80,71 @@ class ParsersTest {
         assertEquals("http://fl.example/ch/index-1700000000-3600.m3u8?token=1", Catchup.url(ch[2], start, stop, stop + 1000))
     }
 
+    @Test fun parsesExtendedM3uAttributesAndHeaders() {
+        val text = """
+            #EXTM3U url-tvg="http://a.example/1.xml, http://b.example/2.xml.gz" tvg-shift="+2"
+            #EXTINF:-1 tvg-id=ch1 group-title='Новости' catchup=shift catchup-days=4,Канал A=B, HD
+            #EXTHTTP:{"User-Agent":"HttpUA\/2","Referer":"http://h.example/","X-Token":"abc","Cookie":"a=1, b=\"2\"","X-Empty":null}
+            http://cdn.example/1.m3u8
+            #EXTINF:-1 tvg-id="ch2" tvg-shift="-1.5",Сдвиг дробный
+            #KODIPROP:inputstream.adaptive.stream_headers=User-Agent=KodiUA%2F3&X-Kodi=val
+            http://cdn.example/2.m3u8
+            #EXTINF:-1 tvg-id="ch3" tvg-shift="+02:30",Pipe Headers
+            http://cdn.example/3.m3u8|User-Agent=PipeUA%2F4&Referer=http%3A%2F%2Fpipe.ref%2F&Origin=http%3A%2F%2Forigin.example
+        """.trimIndent()
+        val p = M3uParser.parse(text)
+        assertEquals(listOf("http://a.example/1.xml", "http://b.example/2.xml.gz"), p.epgUrls)
+        assertEquals(3, p.channels.size)
+
+        val c1 = p.channels[0]
+        assertEquals("ch1", c1.tvgId)
+        assertEquals("Новости", c1.group)
+        assertEquals("Канал A=B, HD", c1.name)
+        assertEquals("shift", c1.catchup)
+        assertEquals(4, c1.catchupDays)
+        assertEquals(2 * 3_600_000L, c1.epgShiftMs)
+        assertEquals("HttpUA/2", c1.userAgent)
+        assertEquals("http://h.example/", c1.referrer)
+        assertEquals("abc", c1.headers["X-Token"])
+        assertEquals("a=1, b=\"2\"", c1.headers["Cookie"])
+        assertNull(c1.headers["X-Empty"])
+
+        val c2 = p.channels[1]
+        assertEquals(-5_400_000L, c2.epgShiftMs)
+        assertEquals("KodiUA/3", c2.userAgent)
+        assertEquals("val", c2.headers["X-Kodi"])
+
+        val c3 = p.channels[2]
+        assertEquals(9_000_000L, c3.epgShiftMs)
+        assertEquals("http://cdn.example/3.m3u8", c3.url)
+        assertEquals("PipeUA/4", c3.userAgent)
+        assertEquals("http://pipe.ref/", c3.referrer)
+        assertEquals("http://origin.example", c3.headers["Origin"])
+    }
+
+    @Test fun catchupFormatsAndMpegts() {
+        val text = """
+            #EXTM3U
+            #EXTINF:-1 catchup="default" catchup-days="5" catchup-source="http://arch/{utc:YmdHMS}/{start:Y-m-d}/${'$'}{duration}/${'$'}{offset}.m3u8",Fmt
+            http://live/fmt.m3u8
+            #EXTINF:-1 catchup="flussonic" catchup-days="5",MpegTs
+            http://fl.example/ch/mpegts?token=abc
+        """.trimIndent()
+        val ch = M3uParser.parse(text).channels
+        val start = 1_700_000_000_000L // 2023-11-14 22:13:20 UTC
+        val stop = start + 3_600_000L
+        val now = stop + 1_200_000L
+        assertEquals("http://arch/20231114221320/2023-11-14/3600/4800.m3u8", Catchup.url(ch[0], start, stop, now))
+        assertEquals("http://fl.example/ch/timeshift_abs-1700000000.ts?token=abc", Catchup.url(ch[1], start, stop, now))
+    }
+
     @Test fun parsesXmltvTime() {
         // 2026-11-07 14:25:00 +03:00 = 11:25:00 UTC
         assertEquals(1794050700000L, EpgParser.parseTime("20261107142500 +0300"))
+        assertEquals(1794050700000L, EpgParser.parseTime("20261107142500 +03:00"))
         assertEquals(1794061500000L, EpgParser.parseTime("20261107142500"))
+        assertEquals(1794061500000L, EpgParser.parseTime("20261107142500Z"))
+        assertEquals(1794081300000L, EpgParser.parseTime("20261107142500 -05:30"))
         assertEquals(0L, EpgParser.parseTime("bad"))
     }
 
@@ -107,9 +168,17 @@ class ParsersTest {
         val first = epg.forChannel(playlist.channels[0])!!
         assertEquals("Новости & погода", first.now(now)!!.title)
         assertEquals("Фильм", first.next(now)!!.title)
+        assertEquals(2, first.between(EpgParser.parseTime("20261110093000 +0300"), EpgParser.parseTime("20261110123000 +0300")).size)
+        assertEquals(1, first.between(EpgParser.parseTime("20261110110000 +0300"), EpgParser.parseTime("20261110113000 +0300")).size)
         // Канал без tvg-id находим по названию
         assertEquals("Кино-1", epg.forChannel(playlist.channels[1])!!.now(now)!!.title)
         assertNull(epg.forChannel(playlist.channels[2]))
+
+        // Проверка сдвига EPG (tvg-shift)
+        val shiftedCh = playlist.channels[0].copy(epgShiftMs = 3_600_000L)
+        val shifted = epg.forChannel(shiftedCh)!!
+        assertEquals("Новости & погода", shifted.now(now + 3_600_000L)!!.title)
+        assertEquals("Фильм", shifted.next(now + 3_600_000L)!!.title)
     }
 
     @Test fun updaterVersions() {

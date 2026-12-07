@@ -1,27 +1,29 @@
 name: Сборка и релиз
 
-# Каждый пуш в main собирает все версии и выпускает релиз v1.0.N.
+# Каждый пуш в main собирает ТВ-версии и выпускает релиз v1.0.N.
 # Установленные приложения сами находят новый релиз и предлагают обновиться:
-# Android скачивает iptv.apk, компьютеры, Samsung и LG — iptv-web.json.
+# Android TV скачивает iptv.apk, Samsung TV и LG TV — iptv-web.json.
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "plugins/**", "LICENSE"]
+    paths-ignore: ["**.md", "plugins/**", "LICENSE"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IPTV_BUILD: ${{ github.run_number }}
   IPTV_VERSION: 1.0.${{ github.run_number }}
 
 jobs:
-  # Android (ТВ и телефоны), Samsung (Tizen), LG (webOS)
+  # Android TV, Samsung TV (Tizen), LG TV (webOS)
   tv:
     runs-on: ubuntu-latest
     steps:
@@ -38,27 +40,66 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Тесты
-        run: ./gradlew :app:testDebugUnitTest --tests '*ParsersTest*'
+      - name: Тесты Android TV (ParsersTest + UiFlowTest)
+        run: |
+          if ! ./gradlew :app:testDebugUnitTest --tests '*ParsersTest*' --tests '*UiFlowTest*'; then
+            python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              root = ET.parse(path).getroot()
+              for tc in root.findall('testcase'):
+                  for fail in list(tc.findall('failure')) + list(tc.findall('error')):
+                      msg = (fail.attrib.get('message') or '').replace('\n', ' ')[:300]
+                      lines = [l.strip() for l in (fail.text or '').splitlines() if l.strip()]
+                      loc = ' ; '.join([l for l in lines if 'com.volnalabs.tv' in l][:3]) or (lines[0] if lines else '')
+                      print(f"::error::{tc.attrib.get('classname')}.{tc.attrib.get('name')}: {msg} | {loc}")
+          PY
+            exit 1
+          fi
 
-      - name: Android
+      - name: Android TV
         run: |
           ./gradlew :app:assembleRelease
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/iptv.apk
 
+      - name: Проверка JS и ES5
+        run: |
+          node --check web/app.js
+          node --check web/boot.js
+          node --check shared/plugin-runtime.js
+          node --check scripts/bundle-web.js
+          node --check relay/worker.js
+          npx -y acorn@8 --ecma5 --silent web/app.js
+          npx -y acorn@8 --ecma5 --silent web/boot.js
+          npx -y acorn@8 --ecma5 --silent shared/plugin-runtime.js
+          node <<'EOF'
+          const fs = require('fs');
+          for (const f of ['web/app.js', 'web/boot.js', 'shared/plugin-runtime.js']) {
+            const s = fs.readFileSync(f, 'utf8')
+              .replace(/\/\*[\s\S]*?\*\//g, '')
+              .replace(/(^|[^:\\])\/\/.*/gm, '$1')
+              .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, '""');
+            if (/\b(?:const|let)\s+[a-zA-Z_$]/.test(s) || /=>/.test(s) || /`/.test(s)) {
+              console.error('ES6+ syntax detected in ' + f);
+              process.exit(1);
+            }
+          }
+          console.log('JS syntax & ES5 check OK');
+          EOF
+
       # Содержимое веб-версии одним файлом: по нему уже установленные приложения
-      # на компьютерах, Samsung и LG обновляются сами, без повторной установки
-      - name: Файл обновления для компьютеров, Samsung и LG
+      # на Samsung TV и LG TV обновляются сами, без повторной установки
+      - name: Файл обновления для Samsung TV и LG TV
         run: node scripts/bundle-web.js "$IPTV_VERSION" out/iptv-web.json
 
       # Веб-приложение в архиве .wgt, без подписи
-      - name: Samsung
+      - name: Samsung TV
         run: |
           sh scripts/build-web.sh samsung build/samsung "$IPTV_VERSION"
           (cd build/samsung && zip -qr ../../out/iptv-samsung.wgt .)
 
-      - name: LG
+      - name: LG TV
         run: |
           sh scripts/build-web.sh lg build/lg "$IPTV_VERSION"
           npx -y -p @webos-tools/cli@3.2.6 ares-package build/lg -o build/lg-out --no-minify
@@ -69,58 +110,9 @@ jobs:
           name: tv
           path: out/*
 
-  # Linux, Windows, macOS
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: linux, os: ubuntu-latest, flags: "--linux" }
-          - { name: windows, os: windows-latest, flags: "--win" }
-          - { name: mac, os: macos-latest, flags: "--mac --x64 --arm64" }
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Сборка
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: |
-          sh scripts/build-web.sh desktop desktop/app "$IPTV_VERSION"
-          cd desktop
-          npm install --no-audit --no-fund
-          npx electron-builder ${{ matrix.flags }} --publish never -c.extraMetadata.version="$IPTV_VERSION"
-
-      - name: Имена файлов
-        run: |
-          mkdir -p out
-          for f in desktop/dist/*.AppImage; do [ -e "$f" ] && cp "$f" out/iptv-linux.AppImage; done
-          for f in desktop/dist/*.exe; do [ -e "$f" ] && cp "$f" out/iptv-windows.exe; done
-          for f in desktop/dist/*.dmg; do
-            [ -e "$f" ] || continue
-            case "$f" in
-              *arm64*) cp "$f" out/iptv-mac-apple-silicon.dmg ;;
-              *) cp "$f" out/iptv-mac-intel.dmg ;;
-            esac
-          done
-          ls -la out
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.name }}
-          path: out/*
-
-  # Релиз выходит, даже если какая-то из версий для компьютера не собралась
   release:
-    needs: [tv, desktop]
-    if: ${{ always() && needs.tv.result == 'success' }}
+    needs: [tv]
+    if: ${{ needs.tv.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     steps:
       # Нужен только текст «какой файл скачать»

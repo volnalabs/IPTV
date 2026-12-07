@@ -13,34 +13,33 @@ import android.widget.TextView
 import com.volnalabs.tv.R
 
 /** Кнопки пульта в виде, удобном для логики экранов. */
-enum class Key { UP, DOWN, LEFT, RIGHT, OK, BACK, CH_UP, CH_DOWN, RED, GREEN, YELLOW, BLUE, GUIDE, INFO, SEARCH, LAST, LIST, PLAY_PAUSE, PLAY, PAUSE, REW, FF, MENU, VOL_UP, VOL_DOWN, MUTE, DEL, DIGIT, OTHER }
+enum class Key { UP, DOWN, LEFT, RIGHT, OK, BACK, CH_UP, CH_DOWN, RED, GREEN, YELLOW, BLUE, GUIDE, INFO, SEARCH, LAST, LIST, PLAY_PAUSE, PLAY, PAUSE, REW, FF, MENU, VOL_UP, VOL_DOWN, MUTE, DEL, DIGIT, AUDIO_TRACK, CAPTIONS, ZOOM, OTHER }
 
-class DialogButton(val title: String, val danger: Boolean = false, val icon: Int = 0, val action: () -> Unit)
+class DialogButton(val title: String, val danger: Boolean = false, val primary: Boolean = false, val icon: Int = 0, val action: () -> Unit)
 class PopItem(val title: String = "", val icon: Int = 0, val key: String = "", val sub: String = "", val danger: Boolean = false, val off: Boolean = false,
     val sep: Boolean = false, val toggle: Boolean? = null, val keep: Boolean = false, val action: () -> Unit = {})
 class ToastAction(val label: String, val run: () -> Unit, val expire: () -> Unit = {})
 
 /**
- * Общая основа экранов: корневой слой, масштаб, тосты, диалоги, всплывающее меню, подсказки кнопок.
+ * Общая основа ТВ-экранов: корневой слой 1920×1080, масштаб, тосты, диалоги, всплывающее меню, подсказки кнопок.
  * Фокус ведётся самим экраном (одна зона — один выбранный элемент), а не системой: так переходы
- * совпадают с таблицами SPEC 8.1 на всех устройствах, а «Назад» всегда снимает ровно один слой.
+ * предсказуемы на всех ТВ-приставках, а «Назад» всегда снимает ровно один слой.
  */
 abstract class BaseActivity : Activity() {
     protected val handler = Handler(Looper.getMainLooper())
     lateinit var ui: Ui
     lateinit var root: FrameLayout
-    val tv: Boolean by lazy { isTv() }
 
     private lateinit var popLayer: FrameLayout
     private lateinit var dialogLayer: FrameLayout
     private lateinit var toastLayer: FrameLayout
 
-    /** Строит корневой слой. На телевизоре единица макета — px холста 1920×1080, на телефоне — dp. */
+    /** Строит корневой слой: единица макета — px холста 1920×1080. */
     protected fun setupRoot(background: Int) {
         val dm = resources.displayMetrics
-        ui = Ui(this, if (tv) minOf(dm.widthPixels / 1920f, dm.heightPixels / 1080f) else dm.density)
-        // Корень держит фокус сам: экраны ведут выбор без системного фокуса (см. описание класса)
-        root = FrameLayout(this).apply { setBackgroundColor(background); isFocusable = true; if (tv) isFocusableInTouchMode = true }
+        ui = Ui(this, minOf(dm.widthPixels / 1920f, dm.heightPixels / 1080f))
+        // Корень держит фокус сам: экраны ведут выбор без системного фокуса
+        root = FrameLayout(this).apply { setBackgroundColor(background); isFocusable = true; isFocusableInTouchMode = true }
         setContentView(root)
         root.requestFocus()
     }
@@ -72,22 +71,19 @@ abstract class BaseActivity : Activity() {
         toastAction?.expire?.invoke()
         toastAction = action
         val icon = when (kind) { "ok" -> R.drawable.ic_check to C.SUCCESS; "err" -> R.drawable.ic_alert to C.ERROR; "warn" -> R.drawable.ic_warning to C.WARNING
-            "fav" -> R.drawable.ic_star_filled to C.T1; else -> null }
+            "fav" -> R.drawable.ic_star_filled to C.ACCENT; else -> null }
         val u = ui
-        val t = if (tv) 30 else 15
         val box = u.row {
-            background = u.rect(C.S2, if (tv) 20 else 10, C.LINE, if (tv) 2 else 1)
-            if (tv) { u.pad(this, 40, 16, 40, 16); minimumHeight = u.p(80) } else { u.pad(this, 16, 10, 16, 10); minimumHeight = u.p(44) }
-            if (icon != null) addView(u.icon(icon.first, if (tv) 36 else 20, icon.second), u.lin(if (tv) 36 else 20, if (tv) 36 else 20, r = if (tv) 16 else 10))
-            addView(u.text(text + if (action != null && tv) " · OK — " + action.label.lowercase() else "", t, C.T1, lines = 3, lineHeight = t * 4 / 3), u.lin(WRAP, WRAP, 1f))
-            if (action != null && !tv) addView(u.text(action.label, 14, C.T1, 600).apply {
-                background = u.rect(C.S3, 6); u.pad(this, 12, 8, 12, 8); setOnClickListener { toastAct() } }, u.lin(l = 12))
+            background = u.rect(C.S2, 999, C.LINE_CTL, 2)
+            u.pad(this, 36, 16, 36, 16)
+            minimumHeight = u.p(76)
+            if (icon != null) addView(u.icon(icon.first, 34, icon.second), u.lin(34, 34, r = 16))
+            addView(u.text(text + if (action != null) " · OK — " + action.label.lowercase() else "", 28, C.T1, 500, lines = 3, lineHeight = 38), u.lin(WRAP, WRAP, 1f))
         }
         toastLayer.removeAllViews()
         val top = toastOnTop
         toastLayer.addView(box, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL or if (top) Gravity.TOP else Gravity.BOTTOM).apply {
-            if (tv) { topMargin = u.p(80); bottomMargin = u.p(150); leftMargin = u.p(410); rightMargin = u.p(410) }
-            else { topMargin = u.p(16); bottomMargin = u.p(24); leftMargin = u.p(16); rightMargin = u.p(16) }
+            topMargin = u.p(64); bottomMargin = u.p(144); leftMargin = u.p(360); rightMargin = u.p(360)
         })
         toastLayer.contentDescription = text
         toastLayer.visibility = View.VISIBLE
@@ -132,18 +128,16 @@ abstract class BaseActivity : Activity() {
         val row = u.row()
         dialogRow = row
         val box = u.col {
-            background = u.rect(C.S2, if (tv) 20 else 12)
+            background = u.rect(C.S2, 24, C.LINE, 2)
             isClickable = true
-            val pad = if (tv) 48 else 20
-            u.pad(this, pad, pad, pad, pad)
-            addView(u.text(title, if (tv) 44 else 17, C.T1, 600, lines = 3, lineHeight = if (tv) 52 else 22), u.lin(MATCH, WRAP, b = if (tv) 16 else 8))
-            addView(u.text(text, if (tv) 30 else 15, C.T2, lines = 8, lineHeight = if (tv) 40 else 22), u.lin(MATCH, WRAP))
-            if (progress >= 0) addView(u.bar(progress, C.TRACK, C.PAPER, if (tv) 6 else 3).also { dialogProgress = it }, u.lin(MATCH, if (tv) 6 else 3, t = if (tv) 32 else 16))
-            if (!tv) row.orientation = LinearLayout.VERTICAL
-            addView(row, u.lin(MATCH, WRAP, t = if (tv) 40 else 20))
+            u.pad(this, 48, 44, 48, 44)
+            addView(u.text(title, 42, C.T1, 600, lines = 3, lineHeight = 50), u.lin(MATCH, WRAP, b = 16))
+            addView(u.text(text, 28, C.T2, lines = 8, lineHeight = 38), u.lin(MATCH, WRAP))
+            if (progress >= 0) addView(u.bar(progress, C.TRACK, C.ACCENT, 6).also { dialogProgress = it }, u.lin(MATCH, 6, t = 28))
+            addView(row, u.lin(MATCH, WRAP, t = 36))
         }
         dialogLayer.removeAllViews()
-        dialogLayer.addView(box, FrameLayout.LayoutParams(if (tv) u.p(960) else MATCH, WRAP, Gravity.CENTER).apply { if (!tv) { leftMargin = u.p(16); rightMargin = u.p(16) } })
+        dialogLayer.addView(box, FrameLayout.LayoutParams(u.p(960), WRAP, Gravity.CENTER))
         dialogLayer.visibility = View.VISIBLE
         renderDialog()
     }
@@ -152,8 +146,8 @@ abstract class BaseActivity : Activity() {
         val row = dialogRow ?: return
         row.removeAllViews()
         dialogButtons.forEachIndexed { i, b ->
-            row.addView(button(b.title, b.icon, i == dialogIndex && tv, b.danger).apply { setOnClickListener { if (!dialogBusy) b.action() } },
-                if (tv) ui.lin(WRAP, 64, r = 16) else ui.lin(MATCH, 48, b = 8))
+            row.addView(button(b.title, b.icon, i == dialogIndex, b.danger, primary = b.primary).apply { setOnClickListener { if (!dialogBusy) b.action() } },
+                ui.lin(WRAP, 64, r = 16))
         }
     }
 
@@ -163,17 +157,36 @@ abstract class BaseActivity : Activity() {
         onLayerClosed()
     }
 
-    /** Кнопка: покой — surface-3, фокус — «бумага», опасная — красный текст, недоступная — без фона. */
-    fun button(title: String, icon: Int = 0, focused: Boolean = false, danger: Boolean = false, off: Boolean = false, spin: Boolean = false): LinearLayout {
+    /** Кнопка: фокус — #242836 + рамка 3px #FF6A4D + #F5F7FA; главная кнопка в фокусе — #FF6A4D + #FFFFFF. */
+    fun button(title: String, icon: Int = 0, focused: Boolean = false, danger: Boolean = false, off: Boolean = false, spin: Boolean = false, primary: Boolean = false): LinearLayout {
         val u = ui
-        val color = if (off) C.TD else if (danger) (if (focused) C.ERROR_ON_PAPER else C.ERROR) else if (focused) C.TI else C.T1
+        val color = when {
+            off -> C.TD
+            danger -> if (focused) C.WHITE else C.ERROR
+            primary && focused -> C.WHITE
+            focused -> C.T1
+            else -> C.T1
+        }
+        val iconColor = when {
+            off -> C.TD
+            danger -> if (focused) C.ERROR_FOCUS else C.ERROR
+            primary && focused -> C.WHITE
+            focused -> C.T1
+            else -> C.T2
+        }
         return u.row(Gravity.CENTER) {
-            background = u.rect(if (focused) C.PAPER else if (off) 0 else C.S3, if (tv) 16 else 8)
-            u.pad(this, if (tv) 32 else 16, 0, if (tv) 32 else 16, 0)
-            val s = if (tv) 36 else 20
-            if (spin) addView(Spinner(ctx = context, stroke = u.p(if (tv) 4 else 2).toFloat()), u.lin(s, s, r = if (tv) 16 else 8))
-            else if (icon != 0) addView(u.icon(icon, s, color), u.lin(s, s, r = if (tv) 16 else 8))
-            addView(u.text(title, if (tv) 28 else 15, color))
+            background = when {
+                off -> u.rect(0, 16, C.LINE, 1)
+                danger && focused -> u.rect(C.DANGER_FOCUS_BG, 16, C.ERROR, 3)
+                primary && focused -> u.rect(C.ACCENT, 16, C.ACCENT_BORDER, 2)
+                focused -> u.rect(C.FOCUS_BG, 16, C.ACCENT, 3)
+                primary -> u.rect(C.S3, 16, C.ACCENT_SOFT, 2)
+                else -> u.rect(C.S3, 16, C.LINE, 1)
+            }
+            u.pad(this, 32, 0, 32, 0)
+            if (spin) addView(Spinner(ctx = context, stroke = u.p(4).toFloat()), u.lin(34, 34, r = 16))
+            else if (icon != 0) addView(u.icon(icon, 34, iconColor), u.lin(34, 34, r = 16))
+            addView(u.text(title, 28, color, if (focused || primary) 600 else 500))
             contentDescription = title
         }
     }
@@ -185,17 +198,16 @@ abstract class BaseActivity : Activity() {
     private var popTitle = ""
     val popOpen: Boolean get() = popLayer.visibility == View.VISIBLE
 
-    /** Меню в точке (x, y) холста; на телефоне — нижняя шторка. Фокус при открытии — на пункте [focus]. */
+    /** Меню в точке (x, y) холста. Фокус при открытии — на пункте [focus]. */
     fun openPop(title: String, items: List<PopItem>, x: Int, y: Int, focus: Int = 0) {
         val u = ui
         popItems = items; popTitle = title
         popIndex = focus
         while (popIndex < items.size - 1 && (items[popIndex].sep || items[popIndex].off)) popIndex++
-        val box = u.col { background = u.rect(C.S2, if (tv) 20 else 16, C.LINE, if (tv) 2 else 0); isClickable = true; val p = if (tv) 12 else 8; u.pad(this, p, p, p, p) }
+        val box = u.col { background = u.rect(C.S2, 22, C.LINE_CTL, 2); isClickable = true; u.pad(this, 14, 14, 14, 14) }
         popBox = box
         popLayer.removeAllViews()
-        if (tv) popLayer.addView(box, FrameLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = u.p(x); topMargin = u.p(y) })
-        else { popLayer.setBackgroundColor(0x9E000000.toInt()); popLayer.addView(box, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM)) }
+        popLayer.addView(box, FrameLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = u.p(x); topMargin = u.p(y) })
         popLayer.visibility = View.VISIBLE
         renderPop()
     }
@@ -204,25 +216,24 @@ abstract class BaseActivity : Activity() {
         val box = popBox ?: return
         val u = ui
         box.removeAllViews()
-        box.minimumWidth = u.p(if (tv) 520 else 0)
-        if (popTitle.isNotEmpty()) box.addView(u.text(popTitle, if (tv) 24 else 13, C.T3).apply { if (tv) u.pad(this, 24, 12, 24, 8) else u.pad(this, 12, 8, 12, 8) })
+        box.minimumWidth = u.p(520)
+        if (popTitle.isNotEmpty()) box.addView(u.text(popTitle, 24, C.T3, 500).apply { u.pad(this, 22, 10, 22, 10) })
         popItems.forEachIndexed { i, it ->
-            if (it.sep) { box.addView(View(this).apply { setBackgroundColor(C.LINE) }, u.lin(MATCH, if (tv) 2 else 1, l = 12, t = 8, r = 12, b = 8)); return@forEachIndexed }
-            val sel = i == popIndex && tv
-            val main = if (it.off) C.TD else if (it.danger) (if (sel) C.ERROR_ON_PAPER else C.ERROR) else if (sel) C.TI else C.T1
-            val second = if (it.off) C.TD else if (it.danger) main else if (sel) C.TI2 else C.T2
+            if (it.sep) { box.addView(View(this).apply { setBackgroundColor(C.LINE) }, u.lin(MATCH, 1, l = 14, t = 8, r = 14, b = 8)); return@forEachIndexed }
+            val sel = i == popIndex
+            val main = if (it.off) C.TD else if (it.danger) (if (sel) C.WHITE else C.ERROR) else if (sel) C.T1 else C.T1
+            val second = if (it.off) C.TD else if (it.danger) (if (sel) C.ERROR_FOCUS else C.ERROR) else if (sel) C.T2_FOCUS else C.T2
             box.addView(u.row {
-                if (sel) background = u.rect(C.PAPER, 12)
-                u.pad(this, if (tv) 24 else 12, 0, if (tv) 24 else 12, 0)
-                val s = if (tv) 36 else 24
-                addView(if (it.icon != 0) u.icon(it.icon, s, second) else View(context), u.lin(s, s, r = if (tv) 20 else 16))
-                addView(u.text(it.title, if (tv) 30 else 16, main), u.lin(0, WRAP, 1f))
-                if (it.sub.isNotEmpty()) addView(u.text(it.sub, if (tv) 26 else 13, if (sel) C.TI2 else C.T3), u.lin(l = 16))
-                if (it.toggle != null) addView(u.switch(it.toggle, sel, if (tv) 72 else 44), u.lin(if (tv) 72 else 44, if (tv) 40 else 24, l = 16))
-                if (it.key.isNotEmpty() && tv) addView(u.text(it.key, 22, second), u.lin(l = 32))
+                if (sel) background = if (it.danger) u.rect(C.DANGER_FOCUS_BG, 14, C.ERROR, 3) else u.rect(C.FOCUS_BG, 14, C.ACCENT, 3)
+                u.pad(this, 22, 0, 22, 0)
+                addView(if (it.icon != 0) u.icon(it.icon, 34, if (sel && !it.danger) C.ACCENT else second) else View(context), u.lin(34, 34, r = 20))
+                addView(u.text(it.title, 28, main, if (sel) 600 else 400), u.lin(0, WRAP, 1f))
+                if (it.sub.isNotEmpty()) addView(u.text(it.sub, 24, if (sel) C.T2_FOCUS else C.T3), u.lin(l = 16))
+                if (it.toggle != null) addView(u.switch(it.toggle, sel, 72), u.lin(72, 40, l = 16))
+                if (it.key.isNotEmpty()) addView(u.text(it.key, 22, second), u.lin(l = 32))
                 contentDescription = it.title
                 setOnClickListener { _ -> if (!it.off) { popIndex = i; popChoose() } }
-            }, u.lin(MATCH, if (tv) 72 else 48))
+            }, u.lin(MATCH, 70, b = 4))
         }
     }
 
@@ -250,9 +261,9 @@ abstract class BaseActivity : Activity() {
     /** Подсказка «кнопка — что она делает». k: ok, hold, back, l, r, u, d, lr, ud или текст кнопки («0–9», «CH±»). */
     fun hint(k: String, label: String, onVideo: Boolean = false): LinearLayout {
         val u = ui
-        val capBg = if (onVideo) C.KEY_ON_VIDEO else C.S3H
+        val capBg = if (onVideo) C.KEY_ON_VIDEO else C.S3
         fun arrow(res: Int) = u.icon(res, 26, C.T1)
-        fun cap(build: LinearLayout.() -> Unit, wide: Int = 0) = u.row(Gravity.CENTER) { background = u.rect(capBg, 22); minimumWidth = u.p(44); u.pad(this, wide, 0, wide, 0); build() }
+        fun cap(build: LinearLayout.() -> Unit, wide: Int = 0) = u.row(Gravity.CENTER) { background = u.rect(capBg, 22, C.LINE_CTL, 1); minimumWidth = u.p(44); u.pad(this, wide, 0, wide, 0); build() }
         fun label(s: String) = u.text(s, 19, C.T1, 700).apply { letterSpacing = 0.02f }
         val arrows = mapOf("l" to R.drawable.ic_chevron_left, "r" to R.drawable.ic_chevron_right, "u" to R.drawable.ic_chevron_up, "d" to R.drawable.ic_chevron_down)
         return u.row {
@@ -304,6 +315,9 @@ abstract class BaseActivity : Activity() {
         KeyEvent.KEYCODE_TV_CONTENTS_MENU -> Key.LIST
         KeyEvent.KEYCODE_VOLUME_UP -> Key.VOL_UP; KeyEvent.KEYCODE_VOLUME_DOWN -> Key.VOL_DOWN; KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE -> Key.MUTE
         KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> Key.DEL
+        KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> Key.AUDIO_TRACK
+        KeyEvent.KEYCODE_CAPTIONS -> Key.CAPTIONS
+        KeyEvent.KEYCODE_TV_ZOOM_MODE -> Key.ZOOM
         in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> Key.DIGIT
         else -> Key.OTHER
     }
@@ -401,15 +415,15 @@ abstract class BaseActivity : Activity() {
     protected fun label(v: TextView?): String = v?.text?.toString().orEmpty()
 }
 
-/** Индикатор загрузки: дуга, которая бежит по кругу (оборот 0,9 с). */
+/** Индикатор загрузки: дуга, которая бежит по кругу (оборот 0,85 с). */
 class Spinner(ctx: android.content.Context, private val stroke: Float) : AnimatedView(ctx) {
-    private val track = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke; color = 0x1FF2F0EC }
-    private val arc = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke; strokeCap = android.graphics.Paint.Cap.ROUND; color = C.T2 }
+    private val track = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke; color = 0x24F3F5F8 }
+    private val arc = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke; strokeCap = android.graphics.Paint.Cap.ROUND; color = C.ACCENT }
     private val oval = android.graphics.RectF()
     override fun onDraw(canvas: android.graphics.Canvas) {
         val pad = stroke / 2 + 1
         oval.set(pad, pad, width - pad, height - pad)
         canvas.drawOval(oval, track)
-        canvas.drawArc(oval, (time / 0.9f * 360f) % 360f, 90f, false, arc)
+        canvas.drawArc(oval, (time / 0.85f * 360f) % 360f, 90f, false, arc)
     }
 }

@@ -41,10 +41,30 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("remember_volume", true)
         set(v) = sp.edit().putBoolean("remember_volume", v).apply()
 
-    /** Увеличивать картинку, чтобы убрать чёрные полосы. */
+    /** Формат кадра: fit (вписать), fill (заполнить), 16:9, 4:3. */
+    var aspectMode: String
+        get() {
+            val saved = sp.getString("aspect_mode", null)
+            if (saved != null && saved in ASPECT_MODES) return saved
+            return if (sp.getBoolean("fill_screen", false)) ASPECT_FILL else ASPECT_FIT
+        }
+        set(v) {
+            val mode = if (v in ASPECT_MODES) v else ASPECT_FIT
+            sp.edit()
+                .putString("aspect_mode", mode)
+                .putBoolean("fill_screen", mode == ASPECT_FILL)
+                .apply()
+        }
+
+    /** Увеличивать картинку, чтобы убрать чёрные полосы (обратная совместимость с aspectMode). */
     var fillScreen: Boolean
-        get() = sp.getBoolean("fill_screen", false)
-        set(v) = sp.edit().putBoolean("fill_screen", v).apply()
+        get() = aspectMode == ASPECT_FILL
+        set(v) { aspectMode = if (v) ASPECT_FILL else ASPECT_FIT }
+
+    /** Режим буфера плеера: standard или large (для нестабильной сети). */
+    var bufferMode: String
+        get() = sp.getString("buffer_mode", BUFFER_STANDARD)?.takeIf { it == BUFFER_STANDARD || it == BUFFER_LARGE } ?: BUFFER_STANDARD
+        set(v) = sp.edit().putString("buffer_mode", if (v == BUFFER_LARGE) BUFFER_LARGE else BUFFER_STANDARD).apply()
 
     var lastUpdateCheck: Long
         get() = sp.getLong("last_update_check", 0)
@@ -100,6 +120,17 @@ class Prefs(context: Context) {
         val added = if (key in set) { set.remove(key); false } else { set.add(key); true }
         favorites = set
         return added
+    }
+
+    companion object {
+        const val ASPECT_FIT = "fit"
+        const val ASPECT_FILL = "fill"
+        const val ASPECT_16_9 = "16:9"
+        const val ASPECT_4_3 = "4:3"
+        val ASPECT_MODES = listOf(ASPECT_FIT, ASPECT_FILL, ASPECT_16_9, ASPECT_4_3)
+
+        const val BUFFER_STANDARD = "standard"
+        const val BUFFER_LARGE = "large"
     }
 }
 

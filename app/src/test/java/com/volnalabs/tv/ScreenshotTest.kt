@@ -45,9 +45,8 @@ class ScreenshotTest : UiTestBase() {
     @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tv() {
         val first = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        idle(300)
         shot(first, "tv-01-onboarding")
-        first.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        shot(first, "tv-02-onboarding-field")
         first.finish()
 
         legacyPlaylist()
@@ -88,6 +87,7 @@ class ScreenshotTest : UiTestBase() {
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         a.key(KeyEvent.KEYCODE_DPAD_UP)
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        idle(150); a.showState(null)
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
         a.fakeVideo(); shot(a, "tv-33-archive")
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT, 3) // перемотка по шкале: время над бегунком
@@ -97,11 +97,11 @@ class ScreenshotTest : UiTestBase() {
 
         plugins()
         val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        idle(300)
         shot(s, "tv-40-settings")
         s.key(KeyEvent.KEYCODE_DPAD_CENTER)
         s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        findEdits(s.root)[1].setText("$base/missing.m3u"); idle(100)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 3); s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
         idle(1500)
         shot(s, "tv-41-playlist-error")
         s.key(KeyEvent.KEYCODE_BACK); s.key(KeyEvent.KEYCODE_BACK)
@@ -128,60 +128,19 @@ class ScreenshotTest : UiTestBase() {
         shot(s, "tv-47-app")
     }
 
-    @Test
-    @Config(sdk = [34], qualifiers = "w390dp-h844dp-port-xxhdpi")
-    fun phone() {
-        val first = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        shot(first, "phone-01-onboarding")
-        first.finish()
-        legacyPlaylist()
-        val a = main()
-        shot(a, "phone-10-channels")
-        a.touchUi!!.showProgramme(a.cur!!, 0)
-        a.fakeVideo(); shot(a, "phone-11-programme")
-        plugins()
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        shot(s, "phone-20-settings")
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w360dp-h740dp-port-xhdpi")
-    fun phone360() {
-        legacyPlaylist()
-        val a = main()
-        shot(a, "phone-12-channels-360")
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w844dp-h390dp-land-xxhdpi")
-    fun phoneLandscape() {
-        legacyPlaylist()
-        val a = main()
-        a.showInfo()
-        a.fakeVideo(); shot(a, "phone-13-landscape")
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-xhdpi")
-    fun tablet() {
-        legacyPlaylist()
-        val a = main()
-        shot(a, "tablet-1280")
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w768dp-h1024dp-port-xhdpi")
-    fun tabletPortrait() {
-        legacyPlaylist()
-        val a = main()
-        a.touchUi!!.showProgramme(a.cur!!, 0)
-        a.fakeVideo(); shot(a, "tablet-768")
-    }
-
-    private fun findEdits(v: android.view.View): List<android.widget.EditText> {
-        val out = ArrayList<android.widget.EditText>()
-        fun walk(x: android.view.View) { if (x is android.widget.EditText) out += x; if (x is android.view.ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i)) }
-        walk(v)
-        return out
+    private fun postPhone(port: Int, params: Map<String, String>) {
+        val body = params.entries.joinToString("&") { (k, v) ->
+            java.net.URLEncoder.encode(k, "UTF-8") + "=" + java.net.URLEncoder.encode(v, "UTF-8")
+        }.toByteArray(Charsets.UTF_8)
+        val conn = java.net.URL("http://127.0.0.1:$port/").openConnection() as java.net.HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 5000
+        conn.readTimeout = 5000
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        conn.setRequestProperty("Content-Length", body.size.toString())
+        conn.outputStream.use { it.write(body) }
+        conn.inputStream.use { it.readBytes() }
+        conn.disconnect()
     }
 }
