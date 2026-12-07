@@ -46,6 +46,8 @@ object C {
     const val INK_MUTED = 0xFF3A3F4B.toInt()
     const val QR_BG = 0xFFFFFFFF.toInt()
     const val T1 = 0xFFF5F6F8.toInt()
+    const val T_TIME = 0xFFE5E7EB.toInt()
+    const val T_CAT = 0xFFC2C8D1.toInt()
     const val T2 = 0xFF9BA1AE.toInt()
     const val T2_FOCUS = 0xFFD1D5DB.toInt()
     const val T3 = 0xFF6B7280.toInt()
@@ -58,7 +60,7 @@ object C {
     const val TRACK = 0xFF2E323C.toInt()
     const val TRACK_FOCUS = 0xFF3A3F4B.toInt()
     const val BUFFER = 0xFF4B5262.toInt()
-    const val OSD_TRACK = 0x3DFFFFFF
+    const val OSD_TRACK = 0x4DFFFFFF
     const val OSD_TILE = 0xFF1B1D22.toInt()
     const val CTL_BTN = 0xFF1C2028.toInt()
     const val CTL_SEP = 0xFF2A2E37.toInt()
@@ -208,26 +210,40 @@ class Ui(val ctx: Context, val scale: Float) {
     }
 
     /** Привязывает логотип канала к переиспользуемому [LogoView] с точным размером декодирования Coil. */
-    fun bindLogo(img: LogoView, ch: Channel, w: Int, h: Int, radius: Int, tile: Int = C.LOGO_TILE, inset: Int = 0, withBorder: Boolean = true) {
+    fun bindLogo(
+        img: LogoView,
+        ch: Channel,
+        w: Int,
+        h: Int,
+        radius: Int,
+        tile: Int = C.LOGO_TILE,
+        inset: Int = 0,
+        withBorder: Boolean = true,
+        bare: Boolean = false,
+    ) {
         val url = ch.logo
-        val key = "${ch.name}|${url.orEmpty()}|$w|$h|$radius|$tile|$inset|$withBorder"
+        val key = "${ch.name}|${url.orEmpty()}|$w|$h|$radius|$tile|$inset|$withBorder|$bare"
         if (img.logoKey == key) return
         img.logoKey = key
-        val letters = LetterDrawable(ch.name, 1f, tile, drawBorder = withBorder).typeface(font(700)).radius(radius * scale)
+        val letters = if (bare) {
+            LetterDrawable(ch.name, maxOf(1f, 2f * scale), 0, drawBorder = false).typeface(font(700)).radius(0f)
+        } else {
+            LetterDrawable(ch.name, 1f, tile, drawBorder = withBorder).typeface(font(700)).radius(radius * scale)
+        }
         if (url.isNullOrEmpty()) {
             img.dispose()
             img.background = null
             img.setPadding(0, 0, 0, 0)
             img.setImageDrawable(letters)
         } else {
-            img.background = if (withBorder) rect(tile, radius, C.LINE, 1) else rect(tile, radius)
-            val padPx = if (inset > 0) p(inset) else 0
+            img.background = if (bare) null else if (withBorder) rect(tile, radius, C.LINE, 1) else rect(tile, radius)
+            val padPx = if (!bare && inset > 0) p(inset) else 0
             img.setPadding(padPx, padPx, padPx, padPx)
             val reqW = (p(w) - padPx * 2).coerceAtLeast(1)
             val reqH = (p(h) - padPx * 2).coerceAtLeast(1)
             val lowRam = isLowRam
             img.load(url) {
-                placeholder(letters)
+                if (bare) placeholder(null as Drawable?) else placeholder(letters)
                 error(letters)
                 crossfade(false)
                 size(reqW, reqH)

@@ -2134,39 +2134,41 @@
   window.__iptvLogoOk = function (img) {
     if (!img) return;
     var src = img.getAttribute('data-src') || img.src || '';
+    var p = img.parentNode;
     if (img.naturalWidth > 0) {
       markLogoLoaded(src);
       img.style.opacity = '1';
-      if (img.parentNode) cls(img.parentNode, 'has', true);
+      if (p) { cls(p, 'loading', false); cls(p, 'err', false); cls(p, 'has', true); }
     } else {
       markLogoBad(src);
       img.style.display = 'none';
-      if (img.parentNode) cls(img.parentNode, 'has', false);
+      if (p) { cls(p, 'loading', false); cls(p, 'has', false); cls(p, 'err', true); }
     }
   };
   window.__iptvLogoErr = function (img) {
     if (!img) return;
     var src = img.getAttribute('data-src') || img.src || '';
+    var p = img.parentNode;
     markLogoBad(src);
     img.style.display = 'none';
-    if (img.parentNode) cls(img.parentNode, 'has', false);
+    if (p) { cls(p, 'loading', false); cls(p, 'has', false); cls(p, 'err', true); }
   };
   function chInitials(ch) {
     if (!ch) return '•';
     if (!ch._init) ch._init = initials(ch.name);
     return ch._init;
   }
-  /** Логотип: буквы на нейтральной плитке, картинка появляется поверх после загрузки. Цветных плашек нет. */
+  /** Логотип: буквы на нейтральной плитке (в OSD без подложки, заглушка только при ошибке загрузки). */
   function logoHtml(ch, cl) {
     var url = ch && ch.logo ? ch.logo : '';
     var init = esc(chInitials(ch));
     if (!url || badLogos[url]) {
-      return '<span class="logo' + (cl ? ' ' + cl : '') + '"><b>' + init + '</b></span>';
+      return '<span class="logo' + (cl ? ' ' + cl : '') + ' err"><b>' + init + '</b></span>';
     }
     if (loadedLogos[url]) {
       return '<span class="logo' + (cl ? ' ' + cl : '') + ' has"><b>' + init + '</b><img src="' + esc(url) + '" data-src="' + esc(url) + '" alt="" style="opacity:1" onerror="window.__iptvLogoErr(this)"></span>';
     }
-    return '<span class="logo' + (cl ? ' ' + cl : '') + '"><b>' + init + '</b>' +
+    return '<span class="logo' + (cl ? ' ' + cl : '') + ' loading"><b>' + init + '</b>' +
       '<img src="' + esc(url) + '" data-src="' + esc(url) + '" alt="" style="opacity:0" onload="window.__iptvLogoOk(this)" onerror="window.__iptvLogoErr(this)"></span>';
   }
   function createLogoNode(cl, onHas) {
@@ -2412,7 +2414,7 @@
   }
 
   // ---------- гид: меню · каналы · подробности (монохром Lampa) ----------
-  var GROUP_ROWS = 8, PITCH = 246;
+  var GROUP_ROWS = 8, PITCH = 244;
   var progKey = '';
 
   function menuRow(i) {
@@ -2509,7 +2511,7 @@
       var idx = from + s, slot = pool.slots[s];
       if (idx > to) { slot.el.style.display = 'none'; continue; }
       var c = S.list[idx], cur = S.cur && c.url === S.cur.url, fav = !!S.favs[c.url];
-      var y = S.ci === 0 ? 12 + idx * PITCH : 148 + (idx - S.ci) * PITCH;
+      var y = S.ci === 0 ? 4 + idx * PITCH : 132 + (idx - S.ci) * PITCH;
       slot.el.style.display = '';
       slot.el.style.top = y + 'px';
       slot.el.setAttribute('aria-selected', idx === S.ci ? 'true' : 'false');

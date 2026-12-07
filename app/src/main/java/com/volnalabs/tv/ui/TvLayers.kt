@@ -80,24 +80,24 @@ class TvLayers(private val a: MainActivity) {
                 intArrayOf(0xB8000000.toInt(), 0x00000000),
             )
         }
-        root.addView(osdScrimTop, u.fr(MATCH, 136, Gravity.TOP))
+        root.addView(osdScrimTop, u.fr(MATCH, 148, Gravity.TOP))
 
         osd = u.row(Gravity.BOTTOM) {
             visibility = View.GONE
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x00000000, 0xA8000000.toInt(), 0xE8000000.toInt()),
+                intArrayOf(0x00000000, 0xAD000000.toInt(), 0xEB000000.toInt()),
             )
-            u.pad(this, 96, 0, 96, 48)
+            u.pad(this, 96, 0, 96, 54)
         }
-        root.addView(osd, u.fr(MATCH, 220, Gravity.BOTTOM))
+        root.addView(osd, u.fr(MATCH, 272, Gravity.BOTTOM))
 
         ctl = u.col {
             visibility = View.GONE
             background = u.rect(C.S1, 22, C.CTL_SEP, 1)
             u.pad(this, 32, 22, 32, 22)
         }
-        root.addView(ctl, u.fr(MATCH, WRAP, Gravity.BOTTOM, l = 96, r = 96, b = 48))
+        root.addView(ctl, u.fr(MATCH, WRAP, Gravity.BOTTOM, l = 96, r = 96, b = 54))
 
         osdBack = u.box {
             visibility = View.GONE
@@ -113,20 +113,20 @@ class TvLayers(private val a: MainActivity) {
             addView(osdMeta, u.lin(WRAP, WRAP))
             addView(archTag, u.lin(WRAP, 46))
         }
-        root.addView(topLeft, u.fr(WRAP, WRAP, Gravity.TOP or Gravity.START, l = 96, t = 48))
+        root.addView(topLeft, u.fr(WRAP, WRAP, Gravity.TOP or Gravity.START, l = 96, t = 54))
 
         topRight = u.box { visibility = View.GONE }
-        root.addView(topRight, u.fr(WRAP, WRAP, Gravity.TOP or Gravity.END, r = 96, t = 48))
+        root.addView(topRight, u.fr(WRAP, WRAP, Gravity.TOP or Gravity.END, r = 96, t = 54))
 
         zapChip = u.row {
             visibility = View.GONE
             background = u.rect(C.S1, 999, C.CTL_SEP, 1)
             u.pad(this, 22, 0, 22, 0)
         }
-        root.addView(zapChip, u.fr(WRAP, 48, l = 96, t = 108))
+        root.addView(zapChip, u.fr(WRAP, 48, l = 96, t = 114))
 
         vol = u.row { visibility = View.GONE }
-        root.addView(vol, u.fr(WRAP, WRAP, Gravity.TOP or Gravity.END, r = 96, t = 48))
+        root.addView(vol, u.fr(WRAP, WRAP, Gravity.TOP or Gravity.END, r = 96, t = 54))
 
         buildGuide()
         buildSearch()
@@ -302,56 +302,58 @@ class TvLayers(private val a: MainActivity) {
     private fun ensureOsdHolder(): OsdHolder {
         osdHolder?.let { return it }
         osd.removeAllViews()
-        val logo = u.logoView(108, 80)
-        osd.addView(logo, u.lin(108, 80, r = 24))
+        val logo = u.logoView(140, 106)
 
         // Вертикальный блок ^ номер v: WRAP_CONTENT без ellipsize — номера 1, 10, 1465, 12345 никогда не обрезаются в «1...»
-        val numText = u.numLabel("", 44, C.WHITE, 700).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        osd.addView(
-            u.col(Gravity.CENTER_HORIZONTAL) {
-                minimumWidth = u.p(72)
-                addView(u.icon(R.drawable.ic_chevron_up, 20, C.T2), u.lin(20, 20, b = 2))
-                addView(numText, u.lin(WRAP, WRAP))
-                addView(u.icon(R.drawable.ic_chevron_down, 20, C.T2), u.lin(20, 20, t = 2))
-            },
-            u.lin(WRAP, WRAP, r = 28),
-        )
+        val numText = u.numLabel("", 48, C.WHITE, 700).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        val numCol = u.col(Gravity.CENTER_HORIZONTAL) {
+            minimumWidth = u.p(92)
+            addView(u.icon(R.drawable.ic_chevron_up, 26, C.T2_FOCUS), u.lin(26, 26, b = 4))
+            addView(numText, u.lin(WRAP, WRAP))
+            addView(u.icon(R.drawable.ic_chevron_down, 26, C.T2_FOCUS), u.lin(26, 26, t = 4))
+        }
 
-        val groupText = u.text("", 22, C.T2, 500)
-        val nameText = u.text("", 48, C.WHITE, 700).apply { letterSpacing = -0.02f }
-        val progTime = u.text("", 22, C.T2, 500)
-        val progTitle = u.text("", 24, C.WHITE, 500).apply { maxWidth = u.p(520) }
-        val progBar = u.bar(0f, C.OSD_TRACK, C.WHITE, 3)
-        val nextSep = u.text("|", 22, C.T3, 400)
-        val nextText = u.text("", 22, C.T2, 400)
-        val progEmpty = u.text("", 24, C.T2)
+        val groupText = u.text("", 24, C.T_CAT, 500)
+        val nameText = u.text("", 54, C.WHITE, 700).apply { letterSpacing = -0.015f }
+        val progTime = u.text("", 27, C.T_TIME, 500)
+        val progTitle = u.text("", 27, C.WHITE, 600).apply { maxWidth = u.p(540) }
+        val progBar = u.bar(0f, C.OSD_TRACK, C.WHITE, 4)
+        val nextSep = u.text("|", 26, C.T2, 400)
+        val nextText = u.text("", 26, C.T_CAT, 400)
+        val progEmpty = u.text("", 26, C.T_CAT)
 
-        osd.addView(
-            u.col {
-                addView(groupText, u.lin(MATCH, WRAP))
-                addView(nameText, u.lin(MATCH, WRAP, t = 2))
-                addView(
-                    u.row(Gravity.CENTER_VERTICAL) {
-                        addView(progTime, u.lin(WRAP, WRAP, r = 14))
-                        addView(progTitle, u.lin(WRAP, WRAP, r = 16))
-                        addView(progBar, u.lin(160, 3, r = 18))
-                        addView(nextSep, u.lin(WRAP, WRAP, r = 14))
-                        addView(nextText, u.lin(0, WRAP, 1f))
-                        addView(progEmpty, u.lin(0, WRAP, 1f))
-                    },
-                    u.lin(MATCH, WRAP, t = 10),
-                )
-            },
-            u.lin(0, WRAP, 1f),
-        )
+        val textCol = u.col {
+            addView(groupText, u.lin(MATCH, WRAP))
+            addView(nameText, u.lin(MATCH, WRAP, t = 2))
+            addView(
+                u.row(Gravity.CENTER_VERTICAL) {
+                    addView(progTime, u.lin(WRAP, WRAP, r = 16))
+                    addView(progTitle, u.lin(WRAP, WRAP, r = 20))
+                    addView(progBar, u.lin(180, 4, r = 20))
+                    addView(nextSep, u.lin(WRAP, WRAP, r = 18))
+                    addView(nextText, u.lin(0, WRAP, 1f))
+                    addView(progEmpty, u.lin(0, WRAP, 1f))
+                },
+                u.lin(MATCH, WRAP, t = 10),
+            )
+        }
 
         val streamBtn = u.box {
             background = u.rect(0x8814161B.toInt(), 999, 0x33FFFFFF, 1)
-            addView(u.icon(R.drawable.ic_frame, 24, C.WHITE), u.fr(24, 24, Gravity.CENTER))
+            addView(u.icon(R.drawable.ic_frame, 26, C.WHITE), u.fr(26, 26, Gravity.CENTER))
             contentDescription = "Параметры потока"
             setOnClickListener { a.openStreamOptions() }
         }
-        osd.addView(streamBtn, u.lin(48, 48, l = 24, b = 12))
+
+        osd.addView(
+            u.row(Gravity.CENTER_VERTICAL) {
+                addView(logo, u.lin(140, 106, r = 32))
+                addView(numCol, u.lin(WRAP, WRAP, r = 36))
+                addView(textCol, u.lin(0, WRAP, 1f))
+                addView(streamBtn, u.lin(52, 52, l = 24))
+            },
+            u.lin(MATCH, WRAP),
+        )
 
         return OsdHolder(
             logo, numText, groupText, nameText, progTime, progTitle, progBar, nextSep, nextText, progEmpty, streamBtn,
@@ -366,14 +368,10 @@ class TvLayers(private val a: MainActivity) {
         val p = e?.indexAt(now) ?: -1
         val o = ensureOsdHolder()
 
-        u.bindLogo(o.logo, ch, 108, 80, 14, C.TILE, inset = 10, withBorder = false)
+        u.bindLogo(o.logo, ch, 140, 106, 0, 0, inset = 0, withBorder = false, bare = true)
         val numStr = a.numText(ch.number)
         if (o.numText.text.toString() != numStr) o.numText.text = numStr
-        val numSz = when {
-            numStr.length >= 5 -> 30f
-            numStr.length == 4 -> 36f
-            else -> 44f
-        }
+        val numSz = if (numStr.length >= 5) 44f else 48f
         o.numText.setTextSize(TypedValue.COMPLEX_UNIT_PX, numSz * u.scale)
 
         if (o.groupText.text.toString() != ch.group) o.groupText.text = ch.group
@@ -462,7 +460,7 @@ class TvLayers(private val a: MainActivity) {
             val k = "clk|$clk"
             if (topRightKey == k && topRightClock != null) return
             topRightKey = k
-            val tvClk = topRightClock ?: u.text(clk, 38, C.WHITE, 600).also {
+            val tvClk = topRightClock ?: u.text(clk, 40, C.WHITE, 600).also {
                 topRight.removeAllViews()
                 topRight.background = null
                 u.pad(topRight, 0, 2, 0, 0)
@@ -501,7 +499,7 @@ class TvLayers(private val a: MainActivity) {
         zapChip.addView(u.icon(R.drawable.ic_chevron_up, 24, C.T2), u.lin(24, 24))
         zapChip.addView(u.icon(R.drawable.ic_chevron_down, 24, C.T2), u.lin(24, 24, r = 12))
         zapChip.addView(u.text("включится через 0,4 с после последнего нажатия", 22, C.T2))
-        (zapChip.layoutParams as FrameLayout.LayoutParams).topMargin = u.p(if (a.arch != null || osdShown()) 108 else 48)
+        (zapChip.layoutParams as FrameLayout.LayoutParams).topMargin = u.p(if (a.arch != null || osdShown()) 114 else 54)
         zapChip.visibility = View.VISIBLE
     }
 
@@ -913,7 +911,7 @@ class TvLayers(private val a: MainActivity) {
         vol.addView(u.text(if (m) "Без звука" else "Громкость", 26, if (m) C.T2 else C.T1, 500), u.lin(r = 16))
         vol.addView(u.bar(percent / 100f, C.TRACK, if (m) C.TD else C.WHITE, 4), u.lin(280, 4, r = 16))
         vol.addView(u.text(percent.toString(), 26, C.WHITE, 600).apply { gravity = Gravity.END; minWidth = u.p(48) })
-        (vol.layoutParams as FrameLayout.LayoutParams).topMargin = u.p(if (ctl.visibility == View.VISIBLE) 118 else 48)
+        (vol.layoutParams as FrameLayout.LayoutParams).topMargin = u.p(if (ctl.visibility == View.VISIBLE) 120 else 54)
         vol.visibility = View.VISIBLE
         renderTopRight()
         h.removeCallbacks(volTask)
@@ -1081,12 +1079,12 @@ class TvLayers(private val a: MainActivity) {
         }
         guide.addView(
             u.row(Gravity.CENTER_VERTICAL) {
-                addView(headLeft, u.lin(468, 60))
+                addView(headLeft, u.lin(456, 60))
                 addView(View(a), u.lin(0, 1, 1f))
                 addView(gClock, u.lin(WRAP, WRAP, r = 20))
                 addView(gSet, u.lin(56, 56))
             },
-            u.fr(MATCH, 64, l = 96, t = 48, r = 96),
+            u.fr(MATCH, 60, l = 96, t = 54, r = 96),
         )
 
         gMenu = u.col()
@@ -1094,15 +1092,15 @@ class TvLayers(private val a: MainActivity) {
         gDet = u.col()
         guide.addView(
             u.row(Gravity.TOP) {
-                addView(gMenu, u.lin(468, MATCH, r = 44))
+                addView(gMenu, u.lin(456, MATCH, r = 20))
                 addView(gChans, u.lin(504, MATCH))
                 addView(gDet, u.lin(0, MATCH, 1f, l = 44))
             },
-            u.fr(MATCH, 824, l = 96, t = 136, r = 96),
+            u.fr(MATCH, 838, l = 96, t = 130, r = 96),
         )
 
         gHints = u.box()
-        guide.addView(gHints, u.fr(MATCH, 54, Gravity.BOTTOM, l = 96, r = 96, b = 44))
+        guide.addView(gHints, u.fr(MATCH, 48, Gravity.BOTTOM, l = 96, r = 96, b = 54))
         a.root.addView(guide, u.fr(MATCH, MATCH))
     }
 
@@ -1221,20 +1219,20 @@ class TvLayers(private val a: MainActivity) {
         gSet.removeAllViews()
         gSet.addView(setIcon, u.fr(28, 28, Gravity.CENTER))
 
-        val titleIcon = u.icon(R.drawable.ic_list, 28, C.T1)
-        val titleText = u.text("IPTV", 36, C.T1, 700).apply { maxWidth = u.p(300) }
-        val titleChev = u.icon(R.drawable.ic_chevron_down, 28, C.T2)
+        val titleIcon = u.icon(R.drawable.ic_list, 32, C.T_CAT)
+        val titleText = u.text("IPTV", 38, C.T1, 700).apply { maxWidth = u.p(280) }
+        val titleChev = u.icon(R.drawable.ic_chevron_down, 28, C.T_CAT)
         val titleNew = u.newTag()
         gTitle.removeAllViews()
         u.pad(gTitle, 16, 0, 16, 0)
-        gTitle.addView(titleIcon, u.lin(28, 28, r = 14))
+        gTitle.addView(titleIcon, u.lin(32, 32, r = 14))
         gTitle.addView(titleText, u.lin(WRAP, WRAP))
         gTitle.addView(titleChev, u.lin(28, 28, l = 10))
         gTitle.addView(titleNew, u.lin(l = 12))
 
-        val clkTime = u.text("", 40, C.WHITE, 600)
-        val clkDate = u.text("", 18, C.T2)
-        val clkDay = u.text("", 18, C.T3)
+        val clkTime = u.text("", 44, C.WHITE, 600)
+        val clkDate = u.text("", 20, C.T_CAT)
+        val clkDay = u.text("", 20, C.T2)
         gClock.removeAllViews()
         gClock.addView(clkTime, u.lin(r = 14))
         gClock.addView(u.col { addView(clkDate); addView(clkDay) })
@@ -1268,11 +1266,11 @@ class TvLayers(private val a: MainActivity) {
         hld.setIcon.setColorFilter(if (selSet) C.INK else C.T1)
 
         gTitle.background = if (sel) hld.bgTitleSel else null
-        hld.titleIcon.setColorFilter(if (sel) C.INK else C.T1)
+        hld.titleIcon.setColorFilter(if (sel) C.INK else C.T_CAT)
         if (hld.titleText.text.toString() != name) hld.titleText.text = name
         hld.titleText.setTextColor(if (sel) C.INK else C.WHITE)
         hld.titleChev.visibility = if (many) View.VISIBLE else View.GONE
-        hld.titleChev.setColorFilter(if (sel) C.INK else C.T2)
+        hld.titleChev.setColorFilter(if (sel) C.INK else C.T_CAT)
         hld.titleNew.visibility = if (showNew) View.VISIBLE else View.GONE
         gTitle.contentDescription = pl?.name
 
@@ -1302,24 +1300,24 @@ class TvLayers(private val a: MainActivity) {
     private var menuGroupRows: List<MenuRowHolder>? = null
 
     private fun createMenuRowHolder(): MenuRowHolder {
-        val icon = u.icon(R.drawable.ic_folder, 26, C.T2)
-        val title = u.text("", 26, C.T2, 400)
+        val icon = u.icon(R.drawable.ic_folder, 32, C.T_CAT)
+        val title = u.text("", 30, C.T_CAT, 400)
         val newTag = u.newTag().apply { visibility = View.GONE }
         val dot = View(a).apply { visibility = View.GONE }
-        val count = u.text("", 24, C.T3, 500)
+        val count = u.text("", 28, C.T_CAT, 500)
         val row = u.row {
-            u.pad(this, 20, 0, 20, 0)
-            addView(icon, u.lin(26, 26, r = 16))
+            u.pad(this, 22, 0, 22, 0)
+            addView(icon, u.lin(32, 32, r = 18))
             addView(title, u.lin(WRAP, WRAP))
             addView(newTag, u.lin(l = 10))
             addView(View(a), u.lin(0, 1, 1f))
             addView(dot, u.lin(8, 8, l = 12))
-            addView(count, u.lin(l = 12))
+            addView(count, u.lin(l = 16))
         }
         val hld = MenuRowHolder(
             row, icon, title, newTag, dot, count,
-            bgSel = u.rect(C.FOCUS_BG, 14),
-            bgAct = u.rect(C.S3H, 14),
+            bgSel = u.rect(C.FOCUS_BG, 16),
+            bgAct = u.rect(C.S3H, 16),
             dotNormal = u.rect(C.WHITE, 4),
             dotSel = u.rect(C.INK, 4),
         )
@@ -1338,10 +1336,10 @@ class TvLayers(private val a: MainActivity) {
     private fun ensureMenuPool() {
         if (menuTopRows != null) return
         gMenu.removeAllViews()
-        val topList = List(3) { createMenuRowHolder().also { gMenu.addView(it.row, u.lin(MATCH, 64, b = 6)) } }
+        val topList = List(3) { createMenuRowHolder().also { gMenu.addView(it.row, u.lin(MATCH, 68, b = 6)) } }
         val sep = View(a).apply { setBackgroundColor(0xFF262830.toInt()) }
-        gMenu.addView(sep, u.lin(MATCH, 1, l = 14, t = 10, r = 14, b = 12))
-        val grpList = List(8) { createMenuRowHolder().also { gMenu.addView(it.row, u.lin(MATCH, 64, b = 6)) } }
+        gMenu.addView(sep, u.lin(MATCH, 1, l = 18, t = 10, r = 18, b = 10))
+        val grpList = List(8) { createMenuRowHolder().also { gMenu.addView(it.row, u.lin(MATCH, 68, b = 6)) } }
         menuTopRows = topList
         menuSep = sep
         menuGroupRows = grpList
@@ -1357,7 +1355,7 @@ class TvLayers(private val a: MainActivity) {
         val fg = when {
             sel -> C.INK
             act -> C.WHITE
-            else -> C.T2
+            else -> C.T_CAT
         }
         hld.row.visibility = View.VISIBLE
         hld.row.background = if (sel) hld.bgSel else if (act) hld.bgAct else null
@@ -1372,7 +1370,7 @@ class TvLayers(private val a: MainActivity) {
         val ns = n.toString()
         hld.count.visibility = View.VISIBLE
         if (hld.count.text.toString() != ns) hld.count.text = ns
-        hld.count.setTextColor(if (sel) C.INK_MUTED else if (act) C.T2_FOCUS else C.T3)
+        hld.count.setTextColor(if (sel) C.INK else if (act) C.T_TIME else C.T_CAT)
         hld.row.contentDescription = m.title
     }
 
@@ -1418,6 +1416,7 @@ class TvLayers(private val a: MainActivity) {
         val numText: TextView,
         val ring: FrameLayout,
         val card: FrameLayout,
+        val fallback: LinearLayout,
         val letters: TextView,
         val logo: LogoView,
         val nameText: TextView,
@@ -1436,40 +1435,33 @@ class TvLayers(private val a: MainActivity) {
         if (tilePool == null) {
             val list = List(5) {
                 // Номер канала слева: без ellipsize — 4-5 цифр не режутся в «1...»
-                val numText = u.numLabel("", 42, C.T3, 600).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-                val letters = u.text("", 68, C.WHITE, 700).apply { letterSpacing = -0.02f; gravity = Gravity.CENTER }
+                val numText = u.numLabel("", 38, C.T_CAT, 600).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+                val letters = u.text("", 76, C.WHITE, 700).apply { letterSpacing = -0.02f; gravity = Gravity.CENTER }
                 val logo = LogoView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-                val nameText = u.text("", 24, C.T2, 500).apply { maxWidth = u.p(268); gravity = Gravity.CENTER_HORIZONTAL }
+                val nameText = u.text("", 25, C.T_TIME, 500).apply { maxWidth = u.p(320); gravity = Gravity.CENTER_HORIZONTAL }
                 val favStar = u.icon(R.drawable.ic_star_filled, 26, C.WHITE).apply { visibility = View.GONE }
+                val fallback = u.col(Gravity.CENTER_HORIZONTAL) {
+                    addView(letters, u.lin(312, 96))
+                    addView(nameText, u.lin(WRAP, WRAP, t = 10))
+                }
 
                 val card = u.box {
-                    background = u.rect(C.TILE, 18)
-                    addView(
-                        u.col(Gravity.CENTER_HORIZONTAL) {
-                            addView(
-                                u.box {
-                                    addView(letters, u.fr(MATCH, MATCH))
-                                    addView(logo, u.fr(MATCH, MATCH))
-                                },
-                                u.lin(228, 108),
-                            )
-                            addView(nameText, u.lin(WRAP, WRAP, t = 8))
-                        },
-                        u.fr(MATCH, WRAP, Gravity.CENTER),
-                    )
-                    addView(favStar, u.fr(26, 26, Gravity.TOP or Gravity.END, t = 14, r = 16))
+                    background = u.rect(C.TILE, 20)
+                    addView(fallback, u.fr(MATCH, WRAP, Gravity.CENTER))
+                    addView(logo, u.fr(320, 192, Gravity.CENTER))
+                    addView(favStar, u.fr(26, 26, Gravity.TOP or Gravity.END, t = 12, r = 14))
                 }
-                val ringSelBg = u.rect(0x00000000, 24, C.WHITE, 3)
-                val ringPlayBg = u.rect(0x00000000, 24, 0x59FFFFFF, 2)
+                val ringSelBg = u.rect(0x00000000, 26, C.WHITE, 3)
+                val ringPlayBg = u.rect(0x00000000, 26, 0x59FFFFFF, 2)
                 val ring = u.box {
-                    addView(card, u.fr(316, 210, l = 9, t = 9))
+                    addView(card, u.fr(360, 224, l = 8, t = 8))
                 }
                 val row = u.box {
-                    addView(numText, u.fr(148, MATCH))
-                    addView(ring, u.fr(334, 228, l = 158))
+                    addView(numText, u.fr(128, MATCH))
+                    addView(ring, u.fr(376, 240, l = 128))
                 }
                 val hld = TileHolder(
-                    row, numText, ring, card, letters, logo, nameText, favStar,
+                    row, numText, ring, card, fallback, letters, logo, nameText, favStar,
                     ringSelBg, ringPlayBg,
                 )
                 row.isClickable = true
@@ -1496,15 +1488,15 @@ class TvLayers(private val a: MainActivity) {
         if (!tilePoolMounted) {
             gChans.removeAllViews()
             // В разметке ровно 5 переиспользуемых плиток + 2 затухания (childCount <= 5 + 2)
-            tilePool!!.forEach { gChans.addView(it.row, u.fr(MATCH, 228)) }
-            gChans.addView(tileFadeTop!!, u.fr(MATCH, 110))
-            gChans.addView(tileFadeBottom!!, u.fr(MATCH, 110, Gravity.BOTTOM))
+            tilePool!!.forEach { gChans.addView(it.row, u.fr(MATCH, 240)) }
+            gChans.addView(tileFadeTop!!, u.fr(MATCH, 76))
+            gChans.addView(tileFadeBottom!!, u.fr(MATCH, 76, Gravity.BOTTOM))
             tilePoolMounted = true
             tileLastFocusFade = null
         }
     }
 
-    /** Плитки каналов в стиле Lampa: #32353D карточка + внешняя белая рамка с зазором 7px при фокусе. */
+    /** Плитки каналов в стиле Lampa: #32353D карточка + внешняя белая рамка с зазором 5px при фокусе. */
     fun renderTiles() {
         val n = a.list.size
         if (n == 0) {
@@ -1518,17 +1510,17 @@ class TvLayers(private val a: MainActivity) {
         if (tileLastFocusFade != focus) {
             tileLastFocusFade = focus
             val lp = tileFadeTop!!.layoutParams as FrameLayout.LayoutParams
-            lp.height = u.p(if (focus) 54 else 110)
+            lp.height = u.p(if (focus) 36 else 76)
             tileFadeTop!!.layoutParams = lp
         }
         val ci = a.ci
         val from = (ci - 1).coerceAtLeast(0)
         val to = minOf(n - 1, ci + if (ci == 0) 3 else 2)
         val slots = tilePool!!
-        val logoW = u.p(228).coerceAtLeast(1)
-        val logoH = u.p(108).coerceAtLeast(1)
+        val logoW = u.p(320).coerceAtLeast(1)
+        val logoH = u.p(192).coerceAtLeast(1)
         val lowRam = u.isLowRam
-        val pitch = 246
+        val pitch = 244
         for (s in slots.indices) {
             val i = from + s
             val hld = slots[s]
@@ -1541,22 +1533,23 @@ class TvLayers(private val a: MainActivity) {
             val c = a.list[i]
             val playing = a.cur?.key == c.key
             val sel = i == ci && focus
-            val y = if (ci == 0) 14 + i * pitch else 148 + (i - ci) * pitch
+            val y = if (ci == 0) 4 + i * pitch else 132 + (i - ci) * pitch
             hld.row.visibility = View.VISIBLE
             val lp = hld.row.layoutParams as FrameLayout.LayoutParams
-            val topPx = u.p(y - 9)
+            val topPx = u.p(y)
             if (lp.topMargin != topPx) { lp.topMargin = topPx; hld.row.layoutParams = lp }
 
             val no = c.numStr
             if (hld.numText.text.toString() != no) hld.numText.text = no
             val numSize = when {
-                no.length >= 5 -> 28f
-                no.length == 4 -> 34f
-                else -> 42f
+                no.length >= 5 -> 34f
+                no.length == 4 -> 36f
+                else -> 38f
             }
             hld.numText.setTextSize(TypedValue.COMPLEX_UNIT_PX, numSize * u.scale)
-            hld.numText.setTextColor(if (sel) C.WHITE else C.T3)
-            u.pad(hld.numText, 0, 0, if (no.length >= 4) 14 else 18, 0)
+            hld.numText.setTextColor(if (sel) C.WHITE else C.T_CAT)
+            hld.numText.typeface = u.font(if (sel) 700 else 600)
+            u.pad(hld.numText, 0, 0, if (no.length >= 5) 14 else if (no.length == 4) 16 else 18, 0)
 
             hld.ring.background = when {
                 sel -> hld.ringSelBg
@@ -1569,14 +1562,14 @@ class TvLayers(private val a: MainActivity) {
                 hld.logo.logoKey = logoKey
                 val init = initials(c.name)
                 if (hld.letters.text.toString() != init) hld.letters.text = init
-                hld.letters.visibility = View.VISIBLE
-                hld.nameText.visibility = View.VISIBLE
+                hld.fallback.visibility = View.VISIBLE
                 val url = c.logo
                 if (url.isNullOrEmpty()) {
                     hld.logo.dispose()
                     hld.logo.setImageDrawable(null)
                     hld.logo.visibility = View.GONE
                 } else {
+                    hld.logo.setImageDrawable(null)
                     hld.logo.visibility = View.VISIBLE
                     hld.logo.load(url) {
                         crossfade(false)
@@ -1585,14 +1578,13 @@ class TvLayers(private val a: MainActivity) {
                         listener(
                             onSuccess = { _, _ ->
                                 if (hld.logo.logoKey == logoKey) {
-                                    hld.letters.visibility = View.GONE
-                                    hld.nameText.visibility = View.GONE
+                                    hld.fallback.visibility = View.GONE
                                 }
                             },
                             onError = { _, _ ->
                                 if (hld.logo.logoKey == logoKey) {
-                                    hld.letters.visibility = View.VISIBLE
-                                    hld.nameText.visibility = View.VISIBLE
+                                    hld.logo.visibility = View.GONE
+                                    hld.fallback.visibility = View.VISIBLE
                                 }
                             },
                         )
@@ -1600,7 +1592,7 @@ class TvLayers(private val a: MainActivity) {
                 }
             }
             if (hld.nameText.text.toString() != c.name) hld.nameText.text = c.name
-            hld.nameText.setTextColor(if (sel) C.WHITE else C.T2)
+            hld.nameText.setTextColor(if (sel) C.WHITE else C.T_TIME)
             hld.favStar.visibility = if (a.isFav(c)) View.VISIBLE else View.GONE
             hld.row.contentDescription = "${c.number}, ${c.name}"
             hld.row.isSelected = sel
@@ -1638,35 +1630,35 @@ class TvLayers(private val a: MainActivity) {
     private fun ensureDetHolder(): DetHolder {
         detHolder?.let { return it }
         gDet.removeAllViews()
-        val archBadge = u.text("A", 20, C.WHITE, 700).apply {
-            background = u.rect(C.TILE, 7)
+        val archBadge = u.text("A", 22, C.WHITE, 700).apply {
+            background = u.rect(C.TILE, 8)
             gravity = Gravity.CENTER
         }
-        val qualBadge = u.text("", 18, C.WHITE, 700).apply {
-            background = u.rect(C.TILE, 7)
+        val qualBadge = u.text("", 19, C.WHITE, 700).apply {
+            background = u.rect(C.TILE, 8)
             gravity = Gravity.CENTER
             u.pad(this, 10, 0, 10, 0)
         }
-        val nowTitle = u.text("", 26, C.T2, 400)
+        val nowTitle = u.text("", 26, C.T_CAT, 400)
         val topRow = u.row(Gravity.CENTER_VERTICAL) {
-            addView(archBadge, u.lin(34, 34, r = 10))
-            addView(qualBadge, u.lin(WRAP, 34, r = 12))
+            addView(archBadge, u.lin(36, 36, r = 10))
+            addView(qualBadge, u.lin(WRAP, 36, r = 12))
             addView(nowTitle, u.lin(0, WRAP, 1f))
         }
-        gDet.addView(topRow, u.lin(MATCH, WRAP, l = 14, t = 8))
+        gDet.addView(topRow, u.lin(MATCH, WRAP, l = 16, t = 8))
 
-        val chName = u.text("", 64, C.WHITE, 700).apply { letterSpacing = -0.02f }
-        gDet.addView(chName, u.lin(MATCH, WRAP, l = 14, t = 6))
+        val chName = u.text("", 56, C.WHITE, 700).apply { letterSpacing = -0.015f }
+        gDet.addView(chName, u.lin(MATCH, WRAP, l = 16, t = 8))
 
         val emptyWrap = u.box { visibility = View.GONE }
         gDet.addView(emptyWrap, u.lin(MATCH, WRAP))
 
-        val datePrev = u.icon(R.drawable.ic_chevron_left, 24, C.T2).apply {
+        val datePrev = u.icon(R.drawable.ic_chevron_left, 24, C.T_CAT).apply {
             isClickable = true
             setOnClickListener { a.zone = "date"; shiftDay(-1) }
         }
-        val dateText = u.text("", 24, C.T2, 500)
-        val dateNext = u.icon(R.drawable.ic_chevron_right, 24, C.T2).apply {
+        val dateText = u.text("", 26, C.T_CAT, 500)
+        val dateNext = u.icon(R.drawable.ic_chevron_right, 24, C.T_CAT).apply {
             isClickable = true
             setOnClickListener { a.zone = "date"; shiftDay(1) }
         }
@@ -1678,25 +1670,25 @@ class TvLayers(private val a: MainActivity) {
             addView(dateText)
             addView(dateNext, u.lin(24, 24, l = 12))
         }
-        gDet.addView(dateRow, u.lin(WRAP, 48, l = 120, t = 28, b = 10))
+        gDet.addView(dateRow, u.lin(WRAP, 48, l = 114, t = 22, b = 10))
 
         val descNewTag = u.newTag("описание — новое").apply { visibility = View.GONE }
-        gDet.addView(descNewTag, u.lin(l = 14, b = 4))
+        gDet.addView(descNewTag, u.lin(l = 16, b = 4))
 
         val rows = List(6) {
-            val timeText = u.text("", 26, C.T2, 500, lineHeight = 36)
-            val icon = u.icon(R.drawable.ic_play_filled, 24, C.WHITE).apply { visibility = View.GONE }
-            val titleText = u.text("", 26, C.T1, 400, lineHeight = 36)
-            val bar = u.bar(0f, C.TRACK, C.WHITE, 3).apply { visibility = View.GONE }
-            val descText = u.text("", 22, C.T2, lines = 3, lineHeight = 32).apply { visibility = View.GONE }
+            val timeText = u.text("", 26, C.T_CAT, 500, lineHeight = 36)
+            val icon = u.icon(R.drawable.ic_play_filled, 26, C.WHITE).apply { visibility = View.GONE }
+            val titleText = u.text("", 29, C.T1, 400, lineHeight = 38)
+            val bar = u.bar(0f, C.TILE, C.WHITE, 4).apply { visibility = View.GONE }
+            val descText = u.text("", 24, C.T_CAT, lines = 3, lineHeight = 33).apply { visibility = View.GONE }
             val row = u.row(Gravity.TOP) {
-                u.pad(this, 16, 12, 16, 12)
-                addView(timeText, u.lin(104, WRAP))
-                addView(u.box { addView(icon, u.fr(24, 24, t = 6)) }, u.lin(40, 36))
+                u.pad(this, 16, 14, 16, 14)
+                addView(timeText, u.lin(108, WRAP))
+                addView(u.box { addView(icon, u.fr(26, 26, t = 5)) }, u.lin(44, 36))
                 addView(
                     u.col {
                         addView(titleText)
-                        addView(bar, u.lin(MATCH, 3, t = 12))
+                        addView(bar, u.lin(MATCH, 4, t = 12))
                         addView(descText, u.lin(MATCH, WRAP, t = 10))
                     },
                     u.lin(0, WRAP, 1f),
@@ -1768,17 +1760,17 @@ class TvLayers(private val a: MainActivity) {
                             addView(spinner(28, 3), u.lin(28, 28, r = 14))
                             addView(u.text(a.epgStatus.ifEmpty { "Загружаю программу…" }, 26, C.T2))
                         },
-                        u.fr(WRAP, WRAP, l = 14, t = 44),
+                        u.fr(WRAP, WRAP, l = 16, t = 44),
                     )
                 } else if (hasSrc) {
                     d.emptyWrap.addView(
                         state(R.drawable.ic_guide, "Для этого канала телепрограммы нет", "Провайдер не передаёт расписание. Канал можно смотреть."),
-                        u.fr(MATCH, WRAP, l = 14, t = 8),
+                        u.fr(MATCH, WRAP, l = 16, t = 8),
                     )
                 } else {
                     d.emptyWrap.addView(
                         state(R.drawable.ic_guide, "Телепрограммы нет", "В плейлисте нет ссылки на телепрограмму. Её можно указать в настройках плейлиста."),
-                        u.fr(MATCH, WRAP, l = 14, t = 8),
+                        u.fr(MATCH, WRAP, l = 16, t = 8),
                     )
                 }
             }
@@ -1791,7 +1783,7 @@ class TvLayers(private val a: MainActivity) {
         val di = a.days.indexOf(a.day)
         val dsel = a.zone == "date"
         d.dateRow.background = if (dsel) d.dateSelBg else null
-        val dc = if (dsel) C.INK else C.T2
+        val dc = if (dsel) C.INK else C.T_CAT
         d.datePrev.visibility = if (dsel && di > 0) View.VISIBLE else View.INVISIBLE
         d.datePrev.setColorFilter(dc)
         val dt = dayTitle(a.day, now)
@@ -1833,28 +1825,28 @@ class TvLayers(private val a: MainActivity) {
             hld.row.background = if (sel) hld.bgSel else null
             val tm = clock(pr.start)
             if (hld.timeText.text.toString() != tm) hld.timeText.text = tm
-            hld.timeText.setTextColor(if (sel || isNow) C.WHITE else C.T2)
+            hld.timeText.setTextColor(if (sel || isNow) C.WHITE else C.T_CAT)
             val iconRes = if (isNow || playing) R.drawable.ic_play_filled else if (past && pr.arch) R.drawable.ic_history else 0
             if (iconRes != 0) {
                 hld.icon.visibility = View.VISIBLE
                 hld.icon.setImageResource(iconRes)
-                hld.icon.setColorFilter(if (isNow || playing || sel) C.WHITE else C.T2)
+                hld.icon.setColorFilter(if (isNow || playing || sel) C.WHITE else C.T_CAT)
             } else {
                 hld.icon.visibility = View.GONE
             }
             if (hld.titleText.text.toString() != pr.title) hld.titleText.text = pr.title
-            hld.titleText.setTextColor(if (sel || isNow) C.WHITE else if (past) C.T2 else C.T1)
+            hld.titleText.setTextColor(if (sel || isNow) C.WHITE else if (past) C.T_CAT else C.T1)
             hld.titleText.typeface = u.font(if (sel || isNow) 600 else 400)
             if (isNow) {
                 hld.bar.visibility = View.VISIBLE
-                hld.bar.setProgress((now - pr.start).toFloat() / (pr.stop - pr.start).coerceAtLeast(1), C.TRACK, C.WHITE)
+                hld.bar.setProgress((now - pr.start).toFloat() / (pr.stop - pr.start).coerceAtLeast(1), C.TILE, C.WHITE)
             } else {
                 hld.bar.visibility = View.GONE
             }
             if (isNow && pr.desc.isNotEmpty()) {
                 hld.descText.visibility = View.VISIBLE
                 if (hld.descText.text.toString() != pr.desc) hld.descText.text = pr.desc
-                hld.descText.setTextColor(if (sel) C.T2_FOCUS else C.T2)
+                hld.descText.setTextColor(if (sel) C.T_TIME else C.T_CAT)
             } else {
                 hld.descText.visibility = View.GONE
             }
