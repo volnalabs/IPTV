@@ -34,21 +34,26 @@ class UiFlowTest : UiTestBase() {
     /** Сценарий 1. Первый запуск: ссылка с телефона по QR → загрузка → первый канал; ошибка оставляет на экране с причиной. */
     @Test fun firstRun() {
         assertNull(Repo.active)
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(300)
-        assertTrue("локальный сервер QR запущен", s.serverPort > 0)
-        assertFalse("кнопки ручного ввода пультом нет", textOnScreen(s.root).contains("Ввести ссылку пультом"))
-        assertTrue("на экране нет EditText", findEditsCount(s.root) == 0)
+        val sc = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val s = sc.get()
+        try {
+            idle(300)
+            assertTrue("локальный сервер QR запущен", s.serverPort > 0)
+            assertFalse("кнопки ручного ввода пультом нет", textOnScreen(s.root).contains("Ввести ссылку пультом"))
+            assertTrue("на экране нет EditText", findEditsCount(s.root) == 0)
 
-        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
-        waitFor(10_000, "ошибка ссылки") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет.") }
-        assertNull(Repo.active)
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
+            waitFor(10_000, "ошибка ссылки") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет.") }
+            assertNull(Repo.active)
 
-        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/pl.m3u"))
-        waitFor(10_000, "плейлист сохранён") { s.isFinishing }
-        assertEquals("127.0.0.1", Repo.active?.name) // пустое название — имя сервера из ссылки
-        assertEquals("$base/pl.m3u", Repo.prefs.playlistUrl) // старый ключ равен активному плейлисту
-        waitFor(10_000, "каналы") { Repo.playlist.value.channels.size == 20 }
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/pl.m3u"))
+            waitFor(10_000, "плейлист сохранён") { s.isFinishing }
+            assertEquals("127.0.0.1", Repo.active?.name) // пустое название — имя сервера из ссылки
+            assertEquals("$base/pl.m3u", Repo.prefs.playlistUrl) // старый ключ равен активному плейлисту
+            waitFor(10_000, "каналы") { Repo.playlist.value.channels.size == 20 }
+        } finally {
+            sc.pause().stop().destroy()
+        }
     }
 
     /** Сценарии 2–4: включить канал из гида, быстрое переключение, номер канала. */
@@ -236,30 +241,35 @@ class UiFlowTest : UiTestBase() {
     /** Сценарии 8–9: смена плейлиста в гиде; добавление и обновление ссылок только с телефона по QR. */
     @Test fun playlists() {
         legacyPlaylist()
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(300)
-        assertTrue("локальный сервер QR запущен", s.serverPort > 0)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // в раздел «Плейлисты»
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка «Мой плейлист» (plview)
-        assertTrue("в карточке плейлиста нет EditText", findEditsCount(s.root) == 0)
+        val sc = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val s = sc.get()
+        try {
+            idle(300)
+            assertTrue("локальный сервер QR запущен", s.serverPort > 0)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // в раздел «Плейлисты»
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка «Мой плейлист» (plview)
+            assertTrue("в карточке плейлиста нет EditText", findEditsCount(s.root) == 0)
 
-        postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
-        waitFor(10_000, "ошибка 404") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет. Работает прежний список: 20 каналов.") }
-        assertEquals("$base/pl.m3u", Repo.active?.url)
-        assertEquals(20, Repo.playlist.value.channels.size)
-        s.key(KeyEvent.KEYCODE_BACK)
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "playlist" to "$base/missing.m3u"))
+            waitFor(10_000, "ошибка 404") { textOnScreen(s.root).contains("Сервер ответил 404 — по этой ссылке плейлиста нет. Работает прежний список: 20 каналов.") }
+            assertEquals("$base/pl.m3u", Repo.active?.url)
+            assertEquals(20, Repo.playlist.value.channels.size)
+            s.key(KeyEvent.KEYCODE_BACK)
 
-        // Добавить второй плейлист с телефона по QR
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Добавить плейлист» (pladd)
-        postPhone(s.serverPort, mapOf("mode" to "playlist", "name" to "Спорт", "playlist" to "$base/sport.m3u"))
-        waitFor(10_000, "сохранён") { Repo.playlists.value.size == 2 }
-        assertEquals("Плейлист «Спорт» сохранён · 4 канала", s.toastText)
-        assertEquals("Мой плейлист", Repo.active?.name) // активный не меняется
+            // Добавить второй плейлист с телефона по QR
+            s.key(KeyEvent.KEYCODE_DPAD_DOWN)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Добавить плейлист» (pladd)
+            postPhone(s.serverPort, mapOf("mode" to "playlist", "name" to "Спорт", "playlist" to "$base/sport.m3u"))
+            waitFor(10_000, "сохранён") { Repo.playlists.value.size == 2 && s.toastText.contains("Спорт") }
+            assertEquals("Плейлист «Спорт» сохранён · 4 канала", s.toastText)
+            assertEquals("Мой плейлист", Repo.active?.name) // активный не меняется
 
-        // Обновление отдельной ссылки EPG с телефона по QR
-        postPhone(s.serverPort, mapOf("mode" to "epg", "epg" to "$base/epg.xml"))
-        waitFor(5_000, "EPG сохранён") { Repo.active?.epgUrl == "$base/epg.xml" }
+            // Обновление отдельной ссылки EPG с телефона по QR
+            postPhone(s.serverPort, mapOf("mode" to "epg", "epg" to "$base/epg.xml"))
+            waitFor(10_000, "EPG сохранён") { Repo.active?.epgUrl == "$base/epg.xml" && Repo.epg.value.byId.isNotEmpty() }
+        } finally {
+            sc.pause().stop().destroy()
+        }
 
         // Гид: ▲ с «Поиска» → заголовок-плейлист → OK → «Спорт»
         val a = main()
@@ -284,30 +294,35 @@ class UiFlowTest : UiTestBase() {
                {"url":"$base/b.js","enabled":false,"code":"","id":"logos","name":"Логотипы из каталога","version":"0.9","author":"logos.example",
                 "errorTime":${System.currentTimeMillis()},"errorMessage":"TypeError: Cannot read properties of undefined","errorHook":"playlist"}]""").commit()
         Plugins.init(RuntimeEnvironment.getApplication())
-        val s = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle(300)
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN, 2) // «Плагины»
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        val text = textOnScreen(s.root)
-        assertTrue(text, text.contains("Сортировка по алфавиту") && text.contains("Добавить плагин"))
-        assertTrue("«Добавить» в конце", text.indexOf("Добавить плагин") > text.indexOf("Логотипы из каталога"))
-        s.key(KeyEvent.KEYCODE_DPAD_DOWN)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка второго плагина
-        assertTrue(textOnScreen(s.root).contains("Плагин не запустился"))
-        s.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Удалить» → диалог, фокус на «Отмена»
-        assertTrue(s.dialogOpen)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertFalse(s.dialogOpen)
-        assertEquals(2, Plugins.items.value.size)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        s.key(KeyEvent.KEYCODE_DPAD_LEFT)
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(3000, "удалён") { Plugins.items.value.size == 1 }
-        assertTrue(s.toastText.startsWith("Плагин «Логотипы из каталога» удалён"))
-        s.key(KeyEvent.KEYCODE_DPAD_CENTER) // OK — вернуть
-        waitFor(3000, "возвращён") { Plugins.items.value.size == 2 }
-        assertEquals("Логотипы из каталога", Plugins.items.value[1].name)
+        val sc = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val s = sc.get()
+        try {
+            idle(300)
+            s.key(KeyEvent.KEYCODE_DPAD_DOWN, 2) // «Плагины»
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            val text = textOnScreen(s.root)
+            assertTrue(text, text.contains("Сортировка по алфавиту") && text.contains("Добавить плагин"))
+            assertTrue("«Добавить» в конце", text.indexOf("Добавить плагин") > text.indexOf("Логотипы из каталога"))
+            s.key(KeyEvent.KEYCODE_DPAD_DOWN)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // карточка второго плагина
+            assertTrue(textOnScreen(s.root).contains("Плагин не запустился"))
+            s.key(KeyEvent.KEYCODE_DPAD_RIGHT, 2)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // «Удалить» → диалог, фокус на «Отмена»
+            assertTrue(s.dialogOpen)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertFalse(s.dialogOpen)
+            assertEquals(2, Plugins.items.value.size)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            s.key(KeyEvent.KEYCODE_DPAD_LEFT)
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            waitFor(3000, "удалён") { Plugins.items.value.size == 1 && s.toastText.isNotEmpty() }
+            assertTrue(s.toastText.startsWith("Плагин «Логотипы из каталога» удалён"))
+            s.key(KeyEvent.KEYCODE_DPAD_CENTER) // OK — вернуть
+            waitFor(3000, "возвращён") { Plugins.items.value.size == 2 }
+            assertEquals("Логотипы из каталога", Plugins.items.value[1].name)
+        } finally {
+            sc.pause().stop().destroy()
+        }
     }
 
     private fun findEditsCount(v: View): Int {
