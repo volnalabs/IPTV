@@ -87,6 +87,7 @@ class ScreenshotTest : UiTestBase() {
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         a.key(KeyEvent.KEYCODE_DPAD_UP)
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        idle(150); a.showState(null)
         a.key(KeyEvent.KEYCODE_DPAD_CENTER)
         a.fakeVideo(); shot(a, "tv-33-archive")
         a.key(KeyEvent.KEYCODE_DPAD_RIGHT, 3) // перемотка по шкале: время над бегунком

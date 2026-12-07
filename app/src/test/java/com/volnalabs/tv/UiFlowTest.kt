@@ -144,6 +144,8 @@ class UiFlowTest : UiTestBase() {
         assertEquals("play", a.zone)
         assertEquals(title, a.arch?.title)
         assertTrue(textOnScreen(a.t.archTag).startsWith("Запись · сегодня"))
+        idle(150)
+        a.showState(null) // тестовые потоки отдают 404 (denied): без этого OK открыл бы гид вместо паузы архива
         a.key(KeyEvent.KEYCODE_DPAD_CENTER) // пауза и панель с фокусом на «Пауза»
         assertTrue(a.paused)
         assertEquals("ctl", a.zone)
